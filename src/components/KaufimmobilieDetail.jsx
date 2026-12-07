@@ -2438,6 +2438,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
         immo={{ ...immobilie, ...params }}
         mieter={mieterListe.filter(m => m.immobilie_id === immobilie.id).map(m => ({ name: m.name, iban: m.iban, von: m.mietbeginn || null, bis: m.auszugsdatum || m.mietende || null, aktiv: m.aktiv }))}
         mehrereObjekte={(portfolio || []).filter(x => x.aktiv !== false).length > 1}
+        objekte={(portfolio || []).map(x => ({ id: x.id, name: x.name, adresse: x.adresse, aktiv: x.aktiv }))}
         ungespeichert={hasChanges}
         onUebernehmen={(neu) => { const { id, user_id, ...rest } = neu; speichereSofort({ ...params, ...rest }); setHasChanges(false); }}
         onClose={() => setShowKonto(false)} />

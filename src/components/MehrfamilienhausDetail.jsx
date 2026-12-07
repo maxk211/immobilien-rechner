@@ -2637,7 +2637,7 @@ const MehrfamilienhausDetail = ({
         </div>
       )}
     {showKonto && (
-      <KontoAbgleich immo={{ ...immobilie, ...params, wohnungen }} ungespeichert={hasChanges} onUebernehmen={speichereKonto} onClose={() => setShowKonto(false)} />
+      <KontoAbgleich immo={{ ...immobilie, ...params, wohnungen }} ungespeichert={hasChanges} mehrereObjekte={(portfolio || []).filter(x => x.aktiv !== false).length > 1} objekte={(portfolio || []).map(x => ({ id: x.id, name: x.name, adresse: x.adresse, aktiv: x.aktiv }))} onUebernehmen={speichereKonto} onClose={() => setShowKonto(false)} />
     )}
     {ungespeichertDialog}
     </div>

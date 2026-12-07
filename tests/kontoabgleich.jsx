@@ -1,6 +1,6 @@
 // Kontoabgleich: CSV-Formate verschiedener Banken + Vorschläge + Übernehmen
 import { kontoauszugLesen, betragLesen, datumLesen, textAusBytes } from '../src/utils/kontoimport.js';
-import { abgleich, anwenden, merke, mietMonat, kategorienFuer } from '../src/utils/kontoabgleich.js';
+import { abgleich, anwenden, merke, mietMonat, kategorienFuer, einmalzahlungenTrennen } from '../src/utils/kontoabgleich.js';
 import { cashflowMonat } from '../src/utils/berechnung.js';
 import { getJahresDurchschnittFuerFeld } from '../src/utils/miete.js';
 
@@ -246,6 +246,40 @@ pruefe(gs[0].ohneVerlauf && /frühere Jahre/.test(gs[0].text), 'Grundsteuer: War
 const n26Fehler = kontoauszugLesen('{"message":"Bad Request: from must be equal or after account open date: 2025-08-28T08:25:55.857057Z"}');
 pruefe(/Kontoeröffnung am 28.08.2025/.test(n26Fehler.fehler) && !n26Fehler.rows.length, 'N26-Fehlermeldung verständlich, keine Spaltenzuordnung');
 pruefe(/Meldung der Bank/.test(kontoauszugLesen('<html><body>Session abgelaufen</body></html>').fehler || ''), 'HTML statt CSV erkannt');
+
+// ── Praxisfall: ein Konto für mehrere Objekte (N26-Unterkonto), Mieten über Arbeitgeber je Mieter-IBAN ──
+{
+  const B = (datum, betrag, name, iban, zweck) => ({ id: datum + name + betrag + zweck, datum, betrag, name, iban, zweck });
+  const buch = [
+    B('2025-09-15', 310, 'Firma GmbH', 'DE01', 'Miete  Mustermann, Anna 08.2025'),
+    B('2025-10-15', 310, 'Firma GmbH', 'DE01', 'Miete  Mustermann, Anna 09.2025'),
+    B('2025-10-15', 290, 'FIRMA GMBH', 'DE02', ''),
+    B('2025-11-14', 290, 'FIRMA GMBH', 'DE02', 'Miete Beispiel Ben'),
+    B('2025-10-06', -430, 'Vermieter Eins', 'DE10', 'Miete Pielmuhlerstrasse 36'),
+    B('2025-11-04', -430, 'Vermieter Eins', 'DE10', 'Miete Pielmuhlerstrasse 36'),
+    B('2025-10-30', -136, 'Versorger GmbH', 'DE20', 'Vertragskonto 204687860 / Wuermstr. 7 /Strom/'),
+    B('2025-11-07', -71, 'Versorger GmbH', 'DE20', 'Vertragskonto 204712198 / Pielmuehler Str. 36 /Strom/'),
+    B('2025-10-16', -485, 'Vermieterin Zwei', 'DE30', 'Miete 320 EUR - Nebenkosten 165 EUR'),
+    B('2025-11-17', -485, 'Vermieterin Zwei', 'DE30', 'Miete 320 EUR - Nebenkosten 165 EUR'),
+    B('2025-12-11', -485, 'Vermieterin Zwei', 'DE30', '320 EUR - Nebenkosten 165 EUR'),
+  ];
+  const amper = { id: 'a', name: 'Amper', adresse: 'Amperstraße 7', immobilienTyp: 'mietimmobilie', untermieteProZimmer: 300, anzahlZimmerVermietet: 2, mietAnpassungen: [], mietEingaenge: [] };
+  const objekte = [{ id: 'a', name: 'Amper', adresse: 'Amperstraße 7' }, { id: 'p', name: 'Pielmühler', adresse: 'Pielmühler Str. 36' }, { id: 'w', name: 'Würm', adresse: 'Würmstraße 7' }];
+  const e = abgleich(amper, buch, { jahr: 2025, heute, objekte, mieter: [{ name: 'Anna Mustermann' }, { name: 'Ben Beispiel' }] });
+  const fremd = e.unzugeordnet.filter(b => b.vermutet === 'anderesObjekt');
+  pruefe(fremd.length === 4 && fremd.some(b => b.objektName === 'Pielmühler') && fremd.some(b => b.objektName === 'Würm'), 'Zahlungen mit fremder Adresse → anderes Objekt (mit Namen)');
+  pruefe(!e.vorschlaege.some(v => v.daten?.ziel?.feld === 'arbitrageStrom'), 'Strom anderer Objekte nicht vorgeschlagen');
+  pruefe(e.vorschlaege.filter(v => v.art === 'mieteingang').length === 4, 'Miete ohne Zweck vom selben Mieterkonto (IBAN) mit erkannt');
+  const hm = e.vorschlaege.filter(v => v.daten?.ziel?.feld === 'eigeneWarmmiete');
+  gleich(hm.map(v => [v.daten.datum, v.daten.wert]), [['2025-10-01', 485]], 'Hauptmiete: auch Zahlung ohne „Miete“ an denselben Vermieter gezählt');
+  pruefe(!e.hinweise.some(h => /Einmalzahlung -/.test(h.titel)), 'Keine negativen Einmalzahlungen');
+  // Ohne Portfolio-Daten: zwei Vermieter → Hinweis statt Vorschlag
+  const ohne = abgleich({ ...amper, adresse: '' , name: 'Objekt' }, buch.filter(b => !/str/i.test(b.zweck)).concat([B('2025-10-06', -430, 'Vermieter Eins', 'DE10', 'Miete'), B('2025-11-04', -430, 'Vermieter Eins', 'DE10', 'Miete')]), { jahr: 2025, heute });
+  pruefe(ohne.hinweise.some(h => /2 verschiedene Empfänger/.test(h.titel)) && !ohne.vorschlaege.some(v => v.daten?.ziel?.feld === 'eigeneWarmmiete'), 'Zwei Vermieter: Hinweis, kein Vorschlag');
+  // Strom: zwei Zähler beim selben Versorger → getrennte Serien
+  const zwei = einmalzahlungenTrennen([B('2025-10-30', -136, 'V', '', 'Vertragskonto 111111 /Strom/'), B('2025-11-07', -71, 'V', '', 'Vertragskonto 222222 /Strom/'), B('2025-11-30', -136, 'V', '', 'Vertragskonto 111111 /Strom/'), B('2025-12-08', -71, 'V', '', 'Vertragskonto 222222 /Strom/')]);
+  pruefe(zwei.einmal.length === 0, 'Zwei Verträge beim selben Versorger: keine falschen Einmalzahlungen');
+}
 
 // Leere Datei / anderes Jahr
 gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');

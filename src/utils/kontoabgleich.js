@@ -145,12 +145,35 @@ function sollMieteArbitrage(immo, y, m) {
   return { kalt: u * zahl(immo.anzahlZimmerVermietet), nk: 0, soll: u * zahl(immo.anzahlZimmerVermietet) };
 }
 
+// ── Adressen: Gehört eine Zahlung zu einem ANDEREN Objekt? ──────────────────
+// „Miete Pielmühlerstraße 36“ oder „Strom / Würmstr. 7“ auf dem Konto von Objekt „Amperstraße“
+// gehört nicht zu diesem Objekt. Verglichen wird der Wortstamm vor „straße/str./gasse/weg …“.
+const ohneUmlaut = (s) => String(s || '').toLowerCase()
+  .replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss')
+  .replace(/ae/g, 'a').replace(/oe/g, 'o').replace(/ue/g, 'u');
+export function strassen(s) {
+  const t = ohneUmlaut(s);
+  const out = new Set();
+  const re = /([a-z]{3,})[\s-]?(strasse|strase|str\b|str\.|gasse|weg\b|platz|allee|ring\b|damm\b|ufer\b)/g;
+  let m;
+  while ((m = re.exec(t))) out.add(m[1]);
+  return out;
+}
+
 // ── Kategorie einer Buchung ───────────────────────────────────────────────────
 // Rückgabe: { kategorie } oder { kategorie: null, vermutet } (→ „Weitere Buchungen“, Nutzer entscheidet)
 export function kategorisiere(b, ctx) {
   const regel = (ctx.regeln || []).find(r => regelPasst(r, b));
   if (regel) return { kategorie: regel.kategorie, perRegel: true };
   const t = text(b);
+  // Nennt die Buchung eine Straße, die nicht zu diesem Objekt gehört → anderes Objekt
+  if (ctx.eigeneStrassen?.size) {
+    const genannt = [...strassen(`${b.name} ${b.zweck}`)];
+    if (genannt.length && !genannt.some(x => ctx.eigeneStrassen.has(x))) {
+      const fremd = (ctx.andereObjekte || []).find(o => genannt.some(x => o.strassen.has(x)));
+      return { kategorie: null, vermutet: 'anderesObjekt', objektName: fremd?.name || null };
+    }
+  }
   if (b.betrag > 0) {
     const mietWort = /\bmiete\b|kaltmiete|warmmiete|mietzahlung|untermiete|nk[- ]?vorauszahlung/.test(t);
     if (ctx.typ === 'mehrfamilienhaus') {
@@ -203,7 +226,21 @@ function monatswerte(liste, kategorie) {
 // Einmalzahlungen erkennen:
 //  · mehrere Buchungen im selben Monat → die, die nicht zum üblichen Betrag passen
 //  · ein einzelner Monat, der zwischen zwei gleich hohen Monaten deutlich abweicht
+// Serie = gleicher Empfänger + gleiche Vertrags-/Kundennummer (z. B. zwei Stromzähler beim selben Versorger)
+export function serieVon(b) {
+  const nr = (String(b.zweck || '').match(/\b\d{6,}\b/) || [''])[0];
+  return `${nurBuchstaben(b.name).slice(0, 30)}|${nr}`;
+}
 export function einmalzahlungenTrennen(liste) {
+  const serien = {};
+  (liste || []).forEach(b => { const k = serieVon(b); (serien[k] = serien[k] || []).push(b); });
+  if (Object.keys(serien).length > 1) {
+    const teile = Object.values(serien).map(einmalzahlungenEinzeln);
+    return { regulaer: teile.flatMap(t => t.regulaer).sort((a, b) => (a.datum < b.datum ? -1 : 1)), einmal: teile.flatMap(t => t.einmal) };
+  }
+  return einmalzahlungenEinzeln(liste || []);
+}
+function einmalzahlungenEinzeln(liste) {
   const sortiert = [...liste].sort((a, b) => (a.datum < b.datum ? -1 : 1));
   const betraege = sortiert.map(b => r2(Math.abs(b.betrag)));
   const haeufig = {};
@@ -226,7 +263,7 @@ export function einmalzahlungenTrennen(liste) {
   const summe = (k) => r2(regulaer.filter(b => b.datum.startsWith(k)).reduce((s, b) => s + Math.abs(b.betrag), 0));
   for (let i = 1; i + 1 < monate.length; i++) {
     const v = summe(monate[i - 1]), x = summe(monate[i]), n = summe(monate[i + 1]);
-    if (Math.abs(v - n) <= 0.5 && Math.abs(x - v) > Math.max(1, v * 0.02)) {
+    if (Math.abs(v - n) <= 0.5 && x - v > Math.max(1, v * 0.02)) {
       const b = regulaer.find(r => r.datum.startsWith(monate[i]));
       einmal.push({ monat: monate[i], betrag: r2(x - v), name: b?.name });
       regulaer = regulaer.map(r => (r === b ? { ...r, betrag: -v } : r));
@@ -258,7 +295,9 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
     mieter: (optionen.mieter || []).map(m => ({ iban: String(m.iban || '').replace(/\s/g, '').toUpperCase(), teile: namensTeile(m.name) })).filter(m => m.iban || m.teile.length),
     wohnungsMieter: (immo.wohnungen || []).map((w, i) => ({ idx: i, iban: String(w.mieterIban || '').replace(/\s/g, '').toUpperCase(), teile: namensTeile(w.mieterName) })).filter(x => x.iban || x.teile.length),
     kreditMuster: institute.length ? new RegExp(institute.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')) : null,
-    mehrereObjekte: !!optionen.mehrereObjekte,
+    mehrereObjekte: !!optionen.mehrereObjekte || (optionen.objekte || []).filter(o => o && o.id !== immo.id && o.aktiv !== false).length > 0,
+    eigeneStrassen: strassen(`${immo.adresse || ''} ${immo.name || ''} ${(immo.wohnungen || []).map(w => w.name).join(' ')}`),
+    andereObjekte: (optionen.objekte || []).filter(o => o && o.id !== immo.id).map(o => ({ name: o.name, strassen: strassen(`${o.adresse || ''} ${o.name || ''}`) })),
     rateAm: hatDarlehen(immo) ? (d) => { const [y, m] = d.split('-').map(Number); return r2(darlehensVerlauf(immo, mitte(y, m))?.rateHeute || 0); } : null,
     sollMiete: typ === 'mehrfamilienhaus' ? null : (b) => { const [y, m] = mietMonat(b).split('-').map(Number); return (typ === 'mietimmobilie' ? sollMieteArbitrage(immo, y, m) : sollMieteETW(immo, y, m)).soll; },
     hinterlegtJemals: (kat) => {
@@ -273,11 +312,27 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
 
   const nachKat = {};
   buchungen.forEach(b => {
-    const { kategorie, perRegel, vermutet } = kategorisiere(b, ctx);
+    const { kategorie, perRegel, vermutet, objektName } = kategorisiere(b, ctx);
     ergebnis.zuordnung[b.id] = kategorie;
-    if (!kategorie) { ergebnis.unzugeordnet.push({ ...b, vermutet: vermutet || null, mieteVermutet: vermutet === 'miete' }); return; }
+    if (!kategorie) { ergebnis.unzugeordnet.push({ ...b, vermutet: vermutet || null, objektName: objektName || null, mieteVermutet: vermutet === 'miete' }); return; }
     if (kategorie === 'ignorieren') return;
     (nachKat[kategorie] = nachKat[kategorie] || []).push({ ...b, perRegel });
+  });
+
+  // Zweiter Durchgang: gleiche IBAN (bzw. bei Ausgaben gleicher Empfänger) wie eine schon erkannte
+  // Buchung → gleiche Kategorie. So zählt z. B. die Miete ohne Verwendungszweck vom selben Konto mit.
+  const proIban = {}, proEmpfaenger = {};
+  Object.entries(nachKat).forEach(([k, l]) => l.forEach(b => {
+    if (b.iban) proIban[`${b.betrag > 0}|${b.iban}`] = k;
+    if (b.betrag < 0 && b.name) proEmpfaenger[nurBuchstaben(b.name)] = k;
+  }));
+  ergebnis.unzugeordnet = ergebnis.unzugeordnet.filter(b => {
+    if (b.vermutet === 'anderesObjekt') return true;
+    const k = (b.iban && proIban[`${b.betrag > 0}|${b.iban}`]) || (b.betrag < 0 && b.name && proEmpfaenger[nurBuchstaben(b.name)]);
+    if (!k) return true;
+    ergebnis.zuordnung[b.id] = k;
+    nachKat[k].push({ ...b, perRegel: false, perKonto: true });
+    return false;
   });
 
   const vorschlag = (v) => (abgelehnt.has(v.key) ? ergebnis.abgelehnt : ergebnis.vorschlaege).push(v);
@@ -322,6 +377,11 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
     monateImAuszug.forEach(([y, m]) => {
       const key = mk(y, m);
       if (proMonat[key] || mitte(y, m) > heute) return;
+      const offeneMieten = ergebnis.unzugeordnet.filter(b => b.vermutet === 'miete' && mietMonat(b) === key);
+      if (offeneMieten.length) {
+        ergebnis.hinweise.push({ kategorie: 'miete', titel: `${label} ${monatName(key)}: ${offeneMieten.length} mögliche Mietzahlung${offeneMieten.length === 1 ? '' : 'en'} nicht zugeordnet`, text: 'Unter „Weitere Buchungen“ (markiert mit „Miete?“) zuordnen — oder den Mieter mit Namen in renditly hinterlegen, dann erkennt renditly die Zahlung selbst.' });
+        return;
+      }
       if (immo.kaufdatum && new Date(immo.kaufdatum) > mitte(y, m)) return;
       const sollM = soll(y, m);
       if (!(sollM.soll > 0) || !vermietet(y, m)) return;
@@ -392,6 +452,16 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
       return;
     }
     bereitsPfad.add(zielKey);
+    // Regelmäßige Zahlungen an mehrere verschiedene Empfänger (z. B. zwei Vermieter, zwei Stromverträge)
+    // gehören meist zu verschiedenen Objekten → nicht raten, Nutzer ordnet zu.
+    const serien = {};
+    liste.forEach(b => { const k = serieVon(b); (serien[k] = serien[k] || []).push(b); });
+    const regelmaessig = Object.values(serien).filter(x => x.length >= 2);
+    if (regelmaessig.length > 1 && !liste.every(b => b.perRegel)) {
+      ergebnis.hinweise.push({ kategorie: kat, titel: `${label}: regelmäßige Zahlungen an ${regelmaessig.length} verschiedene Empfänger`, text: `${regelmaessig.map(x => `${x[0].name || 'unbekannt'} (${eur(Math.abs(x[x.length - 1].betrag))})`).join(', ')}. Gehören vermutlich zu verschiedenen Objekten — unter „Weitere Buchungen“ zuordnen, was zu diesem Objekt gehört.` });
+      liste.forEach(b => ergebnis.unzugeordnet.push({ ...b, vermutet: kat }));
+      return;
+    }
     if (ziel.jaehrlich) {
       if (monateImAuszug.length < 11) {
         ergebnis.hinweise.push({ kategorie: kat, titel: `${label}: ${liste.length} Zahlung(en) gefunden`, text: `Für einen sicheren Monatswert brauche ich einen Auszug über ein ganzes Jahr (wird oft vierteljährlich oder jährlich gezahlt). Gefunden: ${liste.map(b => `${eur(-b.betrag)} am ${datumDe(b.datum)}`).join(', ')}.` });

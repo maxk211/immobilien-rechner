@@ -23,7 +23,7 @@ const Klapp = ({ titel, anzahl, farbe = 'gray', offen, setOffen, children }) => 
   </div>
 );
 
-export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = false, ungespeichert = false, onUebernehmen, onClose }) {
+export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = false, objekte = [], ungespeichert = false, onUebernehmen, onClose }) {
   const [schritt, setSchritt] = useState('datei');
   const [dateiName, setDateiName] = useState('');
   const [lesen, setLesen] = useState(null); // Ergebnis von kontoauszugLesen
@@ -45,8 +45,8 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
   const jahre = useMemo(() => [...new Set(buchungen.map(b => +b.datum.slice(0, 4)))].sort(), [buchungen]);
 
   const ergebnis = useMemo(
-    () => (buchungen.length ? abgleich(arbeitsImmo, buchungen, { mieter, jahr, mehrereObjekte }) : null),
-    [arbeitsImmo, buchungen, mieter, jahr] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (buchungen.length ? abgleich(arbeitsImmo, buchungen, { mieter, jahr, mehrereObjekte, objekte }) : null),
+    [arbeitsImmo, buchungen, mieter, jahr, objekte] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const datei = async (f) => {
@@ -333,7 +333,7 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
                   {weitere.slice(0, 150).map(b => (
                     <div key={b.id} className="py-2 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm text-gray-800 truncate">{b.name || '—'} {b.vermutet && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded" title={b.vermutet === 'miete' ? 'Sieht nach Miete aus — Mieter nicht erkannt oder mehrere Objekte' : 'Oft eine private Zahlung — nur zuordnen, wenn sie dieses Objekt betrifft'}>{b.vermutet === 'miete' ? 'Miete?' : `${KATEGORIEN[b.vermutet]?.label || b.vermutet}? privat oder Objekt`}</span>}</p>
+                        <p className="text-sm text-gray-800 truncate">{b.name || '—'} {b.vermutet && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded" title={b.vermutet === 'miete' ? 'Sieht nach Miete aus — Mieter nicht erkannt oder mehrere Objekte' : 'Oft eine private Zahlung — nur zuordnen, wenn sie dieses Objekt betrifft'}>{b.vermutet === 'miete' ? 'Miete?' : b.vermutet === 'anderesObjekt' ? (b.objektName ? `gehört zu ${b.objektName}?` : 'anderes Objekt?') : `${KATEGORIEN[b.vermutet]?.label || b.vermutet}? privat oder Objekt`}</span>}</p>
                         <p className="text-[11px] text-gray-400 truncate">{datumDe(b.datum)} · {b.zweck}</p>
                       </div>
                       <span className={`text-sm font-bold tabular-nums ${b.betrag > 0 ? 'text-emerald-600' : 'text-gray-700'}`}>{eur(b.betrag)}</span>
