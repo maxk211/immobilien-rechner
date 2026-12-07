@@ -24,6 +24,7 @@ const SYNONYME = {
   nameZahler: ['zahlungspflichtiger', 'zahlungspflichtigein'],
   iban: ['partneriban', 'kontonummeriban', 'ibanzahlungsbeteiligter', 'iban', 'kontonummer', 'gegenkontoiban', 'ibanbic'],
   zweck: ['verwendungszweck', 'paymentreference', 'reference', 'description', 'beschreibung', 'buchungsdetails', 'text', 'umsatzdetails'],
+  status: ['status', 'buchungsstatus', 'umsatzstatus', 'state'],
   typ: ['buchungstext', 'transaktionstyp', 'type', 'umsatztyp', 'vorgang', 'umsatzart', 'buchungsart'],
 };
 
@@ -142,7 +143,7 @@ export function spaltenErkennen(kopf) {
   const nimm = (feld) => { const i = spalteFuer(k, feld, belegt); if (i >= 0) { z[feld] = i; belegt.add(i); } };
   // DKB trennt Empfänger und Zahler in zwei Spalten — vor dem allgemeinen „Name“ suchen
   nimm('nameEmpfaenger'); nimm('nameZahler');
-  ['datum', 'betrag', 'name', 'iban', 'zweck', 'typ', 'sollHaben'].forEach(nimm);
+  ['datum', 'betrag', 'name', 'iban', 'zweck', 'typ', 'sollHaben', 'status'].forEach(nimm);
   nimm('soll'); nimm('haben');
   return z;
 }
@@ -169,6 +170,8 @@ export function parseMitZuordnung(rows, kopfIdx, z) {
   const buchungen = [];
   let uebersprungen = 0;
   for (const r of daten) {
+    // Vorgemerkte/abgelehnte Umsätze überspringen — sie kommen später gebucht (mit anderem Datum) wieder
+    if (z.status != null && /vorgemerkt|pending|reverted|declined|failed|abgelehnt|storniert|nicht gebucht/i.test(r[z.status] || '')) { uebersprungen++; continue; }
     const datum = datumLesen(r[z.datum]);
     let betrag = z.betrag != null ? betragLesen(r[z.betrag], { deutsch }) : null;
     if (betrag == null && (z.soll != null || z.haben != null)) {

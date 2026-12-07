@@ -47,16 +47,19 @@ const ladeDatei = async (text) => {
   await ladeDatei(csv);
   const text = document.body.textContent;
   ok(/6 Vorschläge|Vorschläge \(7\)/.test(text) || /Vorschläge/.test(text), 'Vorschläge sichtbar');
-  ok(knoepfe(document, /^Übernehmen$/).length === 7, `7 Vorschläge (6 × Miete + Hausgeld ab März) — gefunden ${knoepfe(document, /^Übernehmen$/).length}`);
+  ok(/Miete 2025: 6 Zahlungen/.test(document.body.textContent), 'Mieteingänge gebündelt: eine Karte mit 6 Zahlungen');
+  ok(knoepfe(document, /^Übernehmen$/).length === 1 && /Hausgeld ab März 2025/.test(document.body.textContent), 'Hausgeld-Vorschlag ab März einzeln');
+  ok(!knopf(document, /^Alle übernehmen$/), 'Kein pauschales „Alle übernehmen“ über alle Vorschläge');
   ok(gespeichert.length === 0, 'Ohne Bestätigung wird nichts gespeichert');
   const speichernKnopf = () => knopf(document, /Änderung.*übernehmen|Entscheidungen speichern/);
   ok(speichernKnopf().disabled, 'Speichern gesperrt, solange nichts entschieden ist');
   // Miete Januar übernehmen, Miete Februar NICHT, Hausgeld übernehmen, Rest offen lassen
-  const karten = () => [...document.querySelectorAll('div.rounded-2xl.border')].filter(d => d.querySelector('button[aria-pressed]'));
-  const karte = (re) => karten().find(k => re.test(k.textContent));
-  await act(async () => { knopf(karte(/Januar 2025/), /^Übernehmen$/).click(); });
-  await act(async () => { knopf(karte(/Februar 2025/), /Nicht übernehmen/).click(); });
-  await act(async () => { knopf(karte(/Hausgeld/), /^Übernehmen$/).click(); });
+  await act(async () => { knopf(document, /Einzeln entscheiden/).click(); });
+  const zeile = (re) => [...document.querySelectorAll('div.py-2')].find(d => re.test(d.textContent));
+  await act(async () => { zeile(/^Jan/).querySelector('button[aria-label="Übernehmen"]').click(); });
+  await act(async () => { zeile(/^Feb/).querySelector('button[aria-label="Nicht übernehmen"]').click(); });
+  const hgKarte = [...document.querySelectorAll('div.rounded-2xl.border')].find(d => /Hausgeld ab März/.test(d.textContent) && d.querySelector('button[aria-pressed]'));
+  await act(async () => { knopf(hgKarte, /^Übernehmen$/).click(); });
   ok(/2 übernehmen · 1 nicht übernehmen · 4 offen/.test(document.body.textContent), 'Zähler: 2 übernehmen, 1 abgelehnt, 4 offen');
   await act(async () => { speichernKnopf().click(); });
   ok(gespeichert.length === 1, 'Sofort gespeichert');
@@ -70,7 +73,7 @@ const ladeDatei = async (text) => {
   ok(JSON.stringify(zurueck.kontoAbgleich) === JSON.stringify(s.kontoAbgleich) && zurueck.mietEingaenge[0].konto === s.mietEingaenge[0].konto, 'Kontoabgleich + konto-ID überstehen Speichern/Laden');
   await act(async () => { render({ ...immo, ...s }); });
   ok(/1 Änderung|2 Änderungen/.test(document.body.textContent) && !!knopf(document, /Rückgängig/), 'Erfolgsmeldung mit Rückgängig');
-  ok(knoepfe(document, /^Übernehmen$/).length === 4, `Danach nur noch 4 offene Vorschläge — gefunden ${knoepfe(document, /^Übernehmen$/).length}`);
+  ok(/Miete 2025: 4 Zahlungen/.test(document.body.textContent) && !/Hausgeld ab März 2025:/.test(document.body.textContent.replace(/Stimmt schon[\s\S]*/, '')), 'Danach nur noch 4 offene Mieten, Hausgeld erledigt');
   ok(/Früher abgelehnt/.test(document.body.textContent), 'Abgelehnte separat aufgeführt');
   await act(async () => { knopf(document, /Rückgängig/).click(); });
   const r = gespeichert[gespeichert.length - 1];
@@ -90,9 +93,8 @@ for (const [name, immo] of [
   ok(!!k, `${name}: Knopf Kontoabgleich vorhanden`);
   await act(async () => { k.click(); });
   await ladeDatei(csv);
-  const n = knoepfe(document, /^Übernehmen$/).length;
-  ok(n > 0, `${name}: ${n} Vorschläge`);
-  await act(async () => { knopf(document, /Alle übernehmen/)?.click(); });
+  ok(/Miete.* 2025: 6 Zahlungen/.test(document.body.textContent), `${name}: Mieten gebündelt`);
+  await act(async () => { knopf(document, /Alle Mieteingänge übernehmen|Alle 6 übernehmen/).click(); });
   await act(async () => { knopf(document, /Änderung.*übernehmen/).click(); });
   ok(gespeichert.length === 1, `${name}: gespeichert`);
   if (name === 'MFH') ok((gespeichert[0].wohnungen[0].mietEingaenge || []).length === 6, 'MFH: 6 Mieteingänge an WE 1');

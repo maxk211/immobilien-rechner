@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Upload, X, Check, Ban, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Undo2, Search, Lock } from 'lucide-react';
 import { kontoauszugLesen, textAusBytes, parseMitZuordnung, ZUORDNUNG_FELDER } from '../utils/kontoimport.js';
 import { abgleich, anwenden, merke, kategorienFuer, regelMuster, KATEGORIEN } from '../utils/kontoabgleich.js';
+import { hatJahreswerte } from '../utils/mietverlauf.js';
 
 // Kontoabgleich: Kontoauszug (CSV) hochladen → renditly vergleicht mit dem Objekt und schlägt vor.
 // NICHTS wird automatisch übernommen: jeder Vorschlag wird einzeln bestätigt oder abgelehnt,
@@ -22,7 +23,7 @@ const Klapp = ({ titel, anzahl, farbe = 'gray', offen, setOffen, children }) => 
   </div>
 );
 
-export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClose }) {
+export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = false, ungespeichert = false, onUebernehmen, onClose }) {
   const [schritt, setSchritt] = useState('datei');
   const [dateiName, setDateiName] = useState('');
   const [lesen, setLesen] = useState(null); // Ergebnis von kontoauszugLesen
@@ -33,6 +34,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
   const [entscheidung, setEntscheidung] = useState({}); // key → 'ja' | 'nein'
   const [regelImmo, setRegelImmo] = useState(null); // Objekt mit lokal geänderten Regeln/Wieder-Vorschlägen
   const [offen, setOffen] = useState({ hinweise: true, passt: false, abgelehnt: false, weitere: false });
+  const [gruppeOffen, setGruppeOffen] = useState({});
   const [suche, setSuche] = useState('');
   const [fertig, setFertig] = useState(null); // { anzahl, vorher }
   const [ziehen, setZiehen] = useState(false);
@@ -43,7 +45,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
   const jahre = useMemo(() => [...new Set(buchungen.map(b => +b.datum.slice(0, 4)))].sort(), [buchungen]);
 
   const ergebnis = useMemo(
-    () => (buchungen.length ? abgleich(arbeitsImmo, buchungen, { mieter, jahr }) : null),
+    () => (buchungen.length ? abgleich(arbeitsImmo, buchungen, { mieter, jahr, mehrereObjekte }) : null),
     [arbeitsImmo, buchungen, mieter, jahr] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
@@ -102,12 +104,61 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
   };
   const rueckgaengig = () => { onUebernehmen(fertig.vorher); setFertig(null); };
 
-  const weitere = (ergebnis?.unzugeordnet || []).filter(b => {
+  const weitere = [...(ergebnis?.unzugeordnet || [])].sort((a, b) => (b.vermutet ? 1 : 0) - (a.vermutet ? 1 : 0)).filter(b => {
     if (!suche.trim()) return true;
     const s = suche.toLowerCase();
     return `${b.name} ${b.zweck} ${b.betrag}`.toLowerCase().includes(s);
   });
   const kategorien = kategorienFuer(immo);
+
+  // Mieteingänge je Mieter/Wohnung und Jahr bündeln — eine Karte statt zwölf
+  const mietVorschlaege = vorschlaege.filter(v => v.art === 'mieteingang' || v.art === 'mieteingangWE');
+  const andere = vorschlaege.filter(v => !mietVorschlaege.includes(v));
+  const gruppen = [];
+  mietVorschlaege.forEach(v => {
+    const name = v.art === 'mieteingangWE' ? (immo.wohnungen?.[v.daten.wohnung]?.name || `WE ${v.daten.wohnung + 1}`) : 'Miete';
+    const key = `${v.daten.wohnung ?? 'x'}|${v.daten.monat.slice(0, 4)}`;
+    let g = gruppen.find(x => x.key === key);
+    if (!g) { g = { key, titel: `${name} ${v.daten.monat.slice(0, 4)}`, liste: [] }; gruppen.push(g); }
+    g.liste.push(v);
+  });
+  const setzeAlle = (liste, wert) => setEntscheidung(e => ({ ...e, ...Object.fromEntries(liste.map(v => [v.key, wert])) }));
+
+  const MietGruppe = ({ g }) => {
+    const anzJa = g.liste.filter(v => entscheidung[v.key] === 'ja').length;
+    const anzNein = g.liste.filter(v => entscheidung[v.key] === 'nein').length;
+    const summe = g.liste.reduce((s, v) => s + v.daten.betrag, 0);
+    const auf = gruppeOffen[g.key];
+    return (
+      <div className="rounded-2xl border border-indigo-100 bg-white p-3 sm:p-4">
+        <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">Mieteingänge</p>
+        <p className="text-sm font-bold text-gray-900">{g.titel}: {g.liste.length} Zahlung{g.liste.length === 1 ? '' : 'en'} · {eur(summe)}</p>
+        <p className="text-xs text-gray-500 mt-0.5">Im Konto eingegangen, in renditly noch nicht als eingegangen erfasst. {anzJa ? `${anzJa} übernehmen` : ''}{anzJa && anzNein ? ' · ' : ''}{anzNein ? `${anzNein} nicht` : ''}</p>
+        <div className="flex flex-wrap gap-2 mt-3">
+          <button type="button" onClick={() => setzeAlle(g.liste, 'ja')} className="px-3 py-2 rounded-xl text-xs font-bold border bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50 flex items-center gap-1"><Check size={14} /> Alle {g.liste.length} übernehmen</button>
+          <button type="button" onClick={() => setzeAlle(g.liste, 'nein')} className="px-3 py-2 rounded-xl text-xs font-bold border bg-white text-gray-600 border-gray-200 hover:bg-gray-50 flex items-center gap-1"><Ban size={14} /> Keine</button>
+          <button type="button" onClick={() => setGruppeOffen(o => ({ ...o, [g.key]: !auf }))} className="px-3 py-2 rounded-xl text-xs font-semibold text-indigo-600 hover:bg-indigo-50 flex items-center gap-1">{auf ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Einzeln entscheiden</button>
+        </div>
+        {auf && (
+          <div className="mt-3 divide-y divide-gray-100 border-t border-gray-100">
+            {g.liste.map(v => {
+              const e = entscheidung[v.key];
+              return (
+                <div key={v.key} className="py-2 flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-gray-800">{monatKurz(v.daten.monat)} · {eur(v.daten.betrag)}</p>
+                    <p className="text-[11px] text-gray-400 truncate">{v.text}</p>
+                  </div>
+                  <button type="button" aria-label="Übernehmen" aria-pressed={e === 'ja'} onClick={() => setze(v.key, 'ja')} className={`w-8 h-8 rounded-lg border flex items-center justify-center ${e === 'ja' ? 'bg-emerald-600 text-white border-emerald-600' : 'text-emerald-700 border-emerald-200'}`}><Check size={14} /></button>
+                  <button type="button" aria-label="Nicht übernehmen" aria-pressed={e === 'nein'} onClick={() => setze(v.key, 'nein')} className={`w-8 h-8 rounded-lg border flex items-center justify-center ${e === 'nein' ? 'bg-gray-700 text-white border-gray-700' : 'text-gray-500 border-gray-200'}`}><Ban size={14} /></button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const VorschlagKarte = ({ v }) => {
     const e = entscheidung[v.key];
@@ -118,6 +169,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
             <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-500">{KATEGORIEN[v.kategorie]?.label || v.kategorie}</p>
             <p className="text-sm font-bold text-gray-900">{v.titel}</p>
             <p className="text-xs text-gray-500 mt-1 leading-relaxed">{v.text}</p>
+            {v.ohneVerlauf && <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mt-1.5 flex items-start gap-1"><AlertTriangle size={12} className="mt-0.5 shrink-0" /> Ändert auch Cashflow und Steuer früherer Jahre.</p>}
             {v.buchung && (
               <button type="button" onClick={() => regelSetzen(v.buchung, 'ignorieren')} className="text-[11px] text-gray-400 hover:text-red-600 underline mt-1.5">
                 „{v.buchung.name || 'Diese Zahlung'}“ gehört nicht zu diesem Objekt
@@ -201,6 +253,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
 
           {schritt === 'ergebnis' && ergebnis && (
             <>
+              {ungespeichert && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">Im Objekt sind noch ungespeicherte Änderungen. Beim Übernehmen werden sie mitgespeichert.</p>}
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
                 <span className="px-2 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-bold">{lesen.bank}</span>
                 <span>{buchungen.length} Buchungen · {datumDe(lesen.von)} – {datumDe(lesen.bis)}</span>
@@ -227,14 +280,17 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
                   <p className="text-sm font-black text-gray-900">Vorschläge <span className="text-gray-400 font-medium">({vorschlaege.length})</span></p>
                   {vorschlaege.length > 1 && (
                     <div className="flex gap-3 text-xs">
-                      <button type="button" onClick={() => setEntscheidung(Object.fromEntries(vorschlaege.map(v => [v.key, 'ja'])))} className="text-emerald-700 font-semibold hover:underline">Alle übernehmen</button>
+                      {mietVorschlaege.length > 1 && <button type="button" onClick={() => setzeAlle(mietVorschlaege, 'ja')} className="text-emerald-700 font-semibold hover:underline">Alle Mieteingänge übernehmen</button>}
                       <button type="button" onClick={() => setEntscheidung({})} className="text-gray-500 hover:underline">Auswahl zurücksetzen</button>
                     </div>
                   )}
                 </div>
                 {vorschlaege.length === 0
                   ? <p className="text-sm text-gray-500 bg-gray-50 rounded-2xl p-4">{ergebnis.passt.length ? 'Alles, was ich zuordnen konnte, stimmt mit renditly überein.' : 'Keine Vorschläge. Ordne unten unter „Weitere Buchungen“ zu, was zu diesem Objekt gehört.'}</p>
-                  : <div className="space-y-2">{vorschlaege.map(v => <VorschlagKarte key={v.key} v={v} />)}</div>}
+                  : <div className="space-y-2">
+                      {gruppen.map(g => <MietGruppe key={g.key} g={g} />)}
+                      {andere.map(v => <VorschlagKarte key={v.key} v={v} />)}
+                    </div>}
               </div>
 
               {ergebnis.hinweise.length > 0 && (
@@ -268,7 +324,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
               )}
 
               <Klapp titel="Weitere Buchungen" anzahl={ergebnis.unzugeordnet.length} offen={offen.weitere} setOffen={(x) => setOffen(o => ({ ...o, weitere: x }))}>
-                <p className="text-xs text-gray-500">Gehört eine Zahlung zu diesem Objekt? Ordne sie zu — renditly merkt sich das für den nächsten Import.</p>
+                <p className="text-xs text-gray-500">Gehört eine Zahlung zu diesem Objekt? Ordne sie zu — renditly merkt sich das für den nächsten Import. GEZ, Internet und Strom zahlt man meist privat; ordne sie nur zu, wenn du sie für dieses Objekt trägst (z. B. möbliert vermietet).</p>
                 <div className="relative">
                   <Search size={14} className="absolute left-2.5 top-2.5 text-gray-400" />
                   <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Suchen (Name, Zweck, Betrag)" className="w-full pl-8 pr-3 py-2 border border-gray-200 rounded-xl text-sm" />
@@ -277,7 +333,7 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
                   {weitere.slice(0, 150).map(b => (
                     <div key={b.id} className="py-2 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm text-gray-800 truncate">{b.name || '—'} {b.mieteVermutet && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">Miete?</span>}</p>
+                        <p className="text-sm text-gray-800 truncate">{b.name || '—'} {b.vermutet && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded" title={b.vermutet === 'miete' ? 'Sieht nach Miete aus — Mieter nicht erkannt oder mehrere Objekte' : 'Oft eine private Zahlung — nur zuordnen, wenn sie dieses Objekt betrifft'}>{b.vermutet === 'miete' ? 'Miete?' : `${KATEGORIEN[b.vermutet]?.label || b.vermutet}? privat oder Objekt`}</span>}</p>
                         <p className="text-[11px] text-gray-400 truncate">{datumDe(b.datum)} · {b.zweck}</p>
                       </div>
                       <span className={`text-sm font-bold tabular-nums ${b.betrag > 0 ? 'text-emerald-600' : 'text-gray-700'}`}>{eur(b.betrag)}</span>
@@ -303,6 +359,10 @@ export default function KontoAbgleich({ immo, mieter = [], onUebernehmen, onClos
             <p className="text-xs text-gray-500">
               <strong className="text-emerald-700">{ja.length} übernehmen</strong> · {nein.length} nicht übernehmen · {vorschlaege.length - ja.length - nein.length} offen
               {regelnGeaendert && ' · Zuordnungen geändert'}
+              <span className="block text-[11px] text-gray-400 mt-0.5">
+                {ja.some(v => v.art === 'kostenanpassung') && hatJahreswerte(immo) ? 'Alte Jahreswerte werden dabei in den datierten Verlauf übernommen. ' : ''}
+                Hilfe zur Datenpflege, keine Steuerberatung.
+              </span>
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={() => { setSchritt('datei'); setLesen(null); setFertig(null); }} className="px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl">Andere Datei</button>

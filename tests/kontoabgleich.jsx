@@ -109,9 +109,15 @@ gleich(arten('mieteingang').length, 11, 'Miete: 11 Vorschläge (Januar schon erf
 pruefe(e.passt.some(p => /Januar 2025/.test(p.titel)), 'Januar als passt');
 const hg = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'hausgeld');
 gleich(hg.map(v => [v.daten.datum, v.daten.wert]), [['2025-03-01', 312]], 'Hausgeld ab März 312 (Jan/Feb passen)');
-const inet = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'internet');
-gleich(inet.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 39.95]], 'Internet fehlt → ab Januar 39,95');
-const gez = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'rundfunk');
+// Vermietete ETW ohne hinterlegte GEZ/Internet: private Zahlungen NICHT als Objektkosten vorschlagen
+pruefe(!e.vorschlaege.some(v => ['internet', 'rundfunk'].includes(v.daten?.ziel?.feld)), 'GEZ/Internet nicht vorgeschlagen (wahrscheinlich privat)');
+pruefe(e.unzugeordnet.some(b => b.vermutet === 'rundfunk') && e.unzugeordnet.some(b => b.vermutet === 'internet'), 'GEZ/Internet unter Weitere Buchungen mit Vermutung');
+// Möblierte ETW, bei der GEZ und Internet hinterlegt sind → wird verglichen
+const etwM = { ...etw, rundfunk: 15, internet: 30 };
+const eM = abgleich(etwM, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+const inet = eM.vorschlaege.filter(v => v.art === 'kostenanpassung' && v.daten.ziel.feld === 'internet');
+gleich(inet.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 39.95]], 'Internet hinterlegt 30 → ab Januar 39,95');
+const gez = eM.vorschlaege.filter(v => v.art === 'kostenanpassung' && v.daten.ziel.feld === 'rundfunk');
 gleich(gez.map(v => v.daten.wert), [18.36], 'GEZ vierteljährlich → 18,36/Monat');
 const gs = arten('feldSetzen').filter(v => v.daten.ziel.feld === 'grundsteuerMonat');
 gleich(gs.map(v => v.daten.wert), [20], 'Grundsteuer 240/Jahr → 20/Monat');
@@ -120,7 +126,7 @@ pruefe(e.unzugeordnet.some(b => b.name === 'REWE'), 'REWE unzugeordnet');
 pruefe(!e.vorschlaege.some(v => v.art === 'mietanpassung'), 'Keine Mietanpassung, wenn Miete stimmt');
 
 // Übernehmen: nur bestätigte
-const gewaehlt = [...arten('mieteingang').slice(0, 2), ...hg, ...gez, ...gs];
+const gewaehlt = [...arten('mieteingang').slice(0, 2), ...hg, ...gs];
 const neu = anwenden(etw, gewaehlt);
 gleich(neu.mietEingaenge.length, 3, 'Zwei Mieteingänge übernommen');
 pruefe(neu.mietEingaenge.every((x, i) => i === 0 || x.konto), 'konto-ID gesetzt');
@@ -134,23 +140,29 @@ pruefe(Number.isFinite(cashflowMonat(neu, new Date(2025, 5, 15)).nach), 'Cashflo
 const e2 = abgleich(neu, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
 gleich(e2.vorschlaege.filter(v => v.art === 'mieteingang').length, 9, 'Nach Übernahme: 9 offen');
 pruefe(!e2.vorschlaege.some(v => v.daten?.ziel?.feld === 'hausgeld'), 'Hausgeld jetzt passend');
-pruefe(!e2.vorschlaege.some(v => v.daten?.ziel?.feld === 'rundfunk'), 'GEZ jetzt passend');
+pruefe(!e2.vorschlaege.some(v => v.daten?.ziel?.feld === 'grundsteuerMonat'), 'Grundsteuer jetzt passend');
+const eM2 = abgleich(anwenden(etwM, gez), r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+pruefe(!eM2.vorschlaege.some(v => v.daten?.ziel?.feld === 'rundfunk'), 'GEZ nach Übernahme passend');
 
 // Ablehnen merken
-const abgel = merke(neu, { abgelehnt: [inet[0].key] });
+const abgel = merke(etwM, { abgelehnt: [inet[0].key] });
 const e3 = abgleich(abgel, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
 pruefe(!e3.vorschlaege.some(v => v.key === inet[0].key) && e3.abgelehnt.some(v => v.key === inet[0].key), 'Abgelehnt bleibt abgelehnt');
 
 // Regel: REWE von Hand → ignorieren, Telekom → ignorieren (eigener Anschluss)
-const mitRegel = merke(etw, { regel: { muster: 'telekom deutschland gmbh', kategorie: 'ignorieren' } });
+const mitRegel = merke(etwM, { regel: { muster: 'telekom deutschland gmbh', kategorie: 'ignorieren' } });
 const e4 = abgleich(mitRegel, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
 pruefe(!e4.vorschlaege.some(v => v.daten?.ziel?.feld === 'internet'), 'Regel ignorieren wirkt');
 
 // Miete dauerhaft anders → Vorschlag Mietanpassung
 const etwAlt = { ...etw, kaltmiete: 650, mietEingaenge: [] };
 const e5 = abgleich(etwAlt, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
-const ma = e5.vorschlaege.filter(v => v.art === 'mietanpassung');
-gleich(ma.map(v => [v.daten.datum, v.daten.kaltmiete]), [['2025-01-01', 700]], 'Mietanpassung 650 → 700 vorgeschlagen');
+pruefe(!e5.vorschlaege.some(v => v.art === 'mietanpassung'), 'Abweichende Miete: keine automatische Änderung');
+pruefe(e5.hinweise.some(h => /Miete seit Januar 2025: 850,00 € statt 800,00 €/.test(h.titel)), 'Abweichende Miete: Hinweis');
+// Mietminderung → Hinweis, keine Senkung
+const minderung = r1.buchungen.map(b => (b.name === 'Max Mieter' && b.datum >= '2025-06' ? { ...b, betrag: 765 } : b));
+const e5b = abgleich(etw, minderung, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+pruefe(e5b.hinweise.some(h => /Minderung/.test(h.text)) && !e5b.vorschlaege.some(v => v.art === 'mietanpassung'), 'Minderung nur als Hinweis');
 
 // Monate ohne Zahlung → Hinweis
 const ohneMaerz = r1.buchungen.filter(b => !(b.name === 'Max Mieter' && b.datum.startsWith('2025-03')));
@@ -179,6 +191,56 @@ gleich(hm.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 1150]], 'Arbi
 pruefe(e8.passt.some(p => /Internet/.test(p.titel)), 'Arbitrage: Internet passt');
 const arbNeu = anwenden(arb, hm);
 pruefe(arbNeu.mietAnpassungen.some(a => a.eigeneWarmmiete === 1150), 'Arbitrage: Anpassung eingetragen');
+
+// ── Einmalzahlungen ──
+const hgBuch = (betraege) => betraege.map((x, i) => ({ id: 'h' + i, datum: `2025-${p2(i + 1)}-02`, betrag: -x, name: 'Hausverwaltung Müller', iban: '', zweck: 'Hausgeld' }));
+const eE = abgleich(etw, hgBuch([290, 290, 290, 290, 290, 890, 290, 290, 290, 290, 290, 290]), { jahr: 2025, heute });
+pruefe(!eE.vorschlaege.some(v => v.daten?.ziel?.feld === 'hausgeld'), 'Nachzahlung im Juni: kein Hausgeld-Vorschlag');
+pruefe(eE.hinweise.some(h => /Einmalzahlung 600,00 € im Juni 2025/.test(h.titel)), 'Nachzahlung 600 € als Einmalzahlung gemeldet');
+const zweiImMonat = [...hgBuch(Array(12).fill(290)), { id: 'x', datum: '2025-07-20', betrag: -1500, name: 'Hausverwaltung Müller', iban: '', zweck: 'Sonderumlage Dach' }];
+const eS = abgleich(etw, zweiImMonat, { jahr: 2025, heute });
+pruefe(eS.hinweise.some(h => /Einmalzahlung 1.500,00 €/.test(h.titel) && /Sonderumlage/.test(h.text)) && !eS.vorschlaege.some(v => v.daten?.ziel?.feld === 'hausgeld'), 'Sonderumlage im selben Monat erkannt');
+const eL = abgleich(etw, hgBuch([290, 290, 290, 290, 290, 290, 290, 290, 290, 290, 290, 312]), { jahr: 2025, heute });
+pruefe(!eL.vorschlaege.some(v => v.daten?.ziel?.feld === 'hausgeld') && eL.hinweise.some(h => /Dezember 2025/.test(h.titel)), 'Nur letzter Monat anders: Hinweis statt Vorschlag');
+
+// ── Suchmuster ──
+const priv = [
+  { id: 'p1', datum: '2025-03-01', betrag: -89, name: 'HUK-Coburg', iban: '', zweck: 'Kfz-Versicherung' },
+  { id: 'p2', datum: '2025-03-02', betrag: -45, name: 'Stadtkasse Erfurt', iban: '', zweck: 'Hundesteuer' },
+  { id: 'p3', datum: '2025-03-03', betrag: -30, name: 'Sparkasse', iban: '', zweck: 'Kontoführung' },
+  { id: 'p4', datum: '2025-03-04', betrag: -20, name: 'Am Weg 5 Bäckerei', iban: '', zweck: '' },
+];
+const eP = abgleich(etw, priv, { jahr: 2025, heute });
+pruefe(eP.unzugeordnet.length === 4 && !eP.vorschlaege.length, 'Kfz-Versicherung, Hundesteuer, Kontoführung der Hausbank, „Weg“ → nicht zugeordnet');
+
+// ── Mehrere Objekte: Miete nur mit Namen/IBAN ──
+const fremd = [{ id: 'f1', datum: '2025-03-01', betrag: 850, name: 'Erika Anders', iban: 'DE99', zweck: 'Miete März' }];
+pruefe(abgleich(etw, fremd, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute, mehrereObjekte: true }).unzugeordnet[0]?.mieteVermutet, 'Mehrere Objekte: fremde Miete nicht zugeordnet');
+pruefe(abgleich(etw, fremd, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute }).vorschlaege.length === 1, 'Ein Objekt + Betrag passt: zugeordnet');
+pruefe(abgleich(etw, [{ ...fremd[0], betrag: 300 }], { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute }).vorschlaege.length === 0, 'Betrag passt nicht: nicht zugeordnet');
+
+// ── Verspätete Zahlung: zwei im selben Monat → frühere in den Vormonat ──
+const spaet = [
+  { id: 's1', datum: '2025-02-27', betrag: 850, name: 'Max Mieter', iban: '', zweck: '' },
+  { id: 's2', datum: '2025-03-01', betrag: 850, name: 'Max Mieter', iban: '', zweck: '' },
+];
+const eV = abgleich({ ...etw, mietEingaenge: [] }, spaet, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+gleich(eV.vorschlaege.map(v => v.daten.monat).sort(), ['2025-02', '2025-03'], 'Ende Februar gezahlt + Anfang März → Februar und März');
+
+// ── Leerstand: keine Fehlalarme nach Auszug ──
+const eA = abgleich({ ...etw, mietEingaenge: [] }, r1.buchungen.filter(b => !(b.name === 'Max Mieter' && b.datum >= '2025-07')), { mieter: [{ name: 'Max Mieter', von: '2020-01-01', bis: '2025-06-30' }], jahr: 2025, heute });
+pruefe(!eA.hinweise.some(h => /keine Zahlung/.test(h.titel)), 'Nach Auszug keine „keine Zahlung“-Hinweise');
+
+// ── Kreditrate über Banknamen nur bei passendem Betrag ──
+const eK = abgleich(etw, [{ id: 'k1', datum: '2025-03-30', betrag: -9.9, name: 'Sparkasse', iban: '', zweck: 'Entgelt' }], { jahr: 2025, heute });
+pruefe(!eK.hinweise.some(h => h.kategorie === 'kredit') && eK.unzugeordnet.length === 1, 'Sparkassen-Entgelt ist keine Kreditrate');
+
+// ── Vorgemerkte Umsätze ──
+const dkbVor = dkb.replace('"Gebucht";"Ich"', '"Vorgemerkt";"Ich"');
+gleich(kontoauszugLesen(dkbVor).buchungen.length, 1, 'Vorgemerkte Buchung übersprungen');
+
+// ── Posten ohne Verlauf: Warnung ──
+pruefe(gs[0].ohneVerlauf && /frühere Jahre/.test(gs[0].text), 'Grundsteuer: Warnung „gilt auch für frühere Jahre“');
 
 // Leere Datei / anderes Jahr
 gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');

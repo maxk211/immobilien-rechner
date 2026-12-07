@@ -942,7 +942,9 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     {showKonto && (
       <KontoAbgleich
         immo={{ ...immobilie, ...params }}
-        mieter={(mieterListe || []).filter(m => m.immobilie_id === immobilie.id).map(m => ({ name: m.name, iban: m.iban }))}
+        mieter={(mieterListe || []).filter(m => m.immobilie_id === immobilie.id).map(m => ({ name: m.name, iban: m.iban, von: m.mietbeginn || null, bis: m.auszugsdatum || m.mietende || null, aktiv: m.aktiv }))}
+        mehrereObjekte={(portfolio || []).filter(x => x.aktiv !== false).length > 1}
+        ungespeichert={hasChanges}
         onUebernehmen={(neu) => { setParams(prev => ({ ...prev, ...neu })); onSave({ ...immobilie, ...params, ...neu }); setHasChanges(false); }}
         onClose={() => setShowKonto(false)} />
     )}

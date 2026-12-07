@@ -2637,7 +2637,7 @@ const MehrfamilienhausDetail = ({
         </div>
       )}
     {showKonto && (
-      <KontoAbgleich immo={{ ...immobilie, ...params, wohnungen }} onUebernehmen={speichereKonto} onClose={() => setShowKonto(false)} />
+      <KontoAbgleich immo={{ ...immobilie, ...params, wohnungen }} ungespeichert={hasChanges} onUebernehmen={speichereKonto} onClose={() => setShowKonto(false)} />
     )}
     {ungespeichertDialog}
     </div>
