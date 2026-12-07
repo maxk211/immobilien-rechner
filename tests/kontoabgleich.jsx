@@ -285,6 +285,49 @@ pruefe(/Meldung der Bank/.test(kontoauszugLesen('<html><body>Session abgelaufen<
 pruefe(abgleich(etw, [{ id: 'w1', datum: '2025-03-01', betrag: 120, name: 'Anhang GmbH', iban: '', zweck: 'Erstattung' }], { mieter: [{ name: 'Cao Phuong Anh' }], jahr: 2025, heute, mehrereObjekte: true }).vorschlaege.length === 0, 'Mietername nur als ganzes Wort');
 pruefe(abgleich(etw, [{ id: 'w2', datum: '2025-03-01', betrag: 310, name: 'Firma GmbH', iban: '', zweck: 'Miete  Cao, Thi 02.2025' }], { mieter: [{ name: 'Cao Phuong Anh' }], jahr: 2025, heute, mehrereObjekte: true }).vorschlaege.length === 1, 'Nachname im Zweck erkannt');
 
+// ── Praxisfall Goethestraße: Hausgeld-Erhöhung, Rückbuchung, Rücklage, Nachzahlung, Verwalterwechsel, Miete nachträglich ──
+{
+  const B = (datum, betrag, name, zweck, konto = 'Goethe') => ({ id: `${datum}|${betrag}|${name}|${zweck}`, datum, betrag, name, iban: '', zweck, konto });
+  const W = 'WEG Goethestr. 10+12+14';
+  const buch = [
+    ...[1, 2, 3, 4, 5].map(m => B(`2025-0${m}-02`, -120, W, 'mtl. Wohngeld')),
+    B('2025-06-02', 120, W, 'Wohngeld'), B('2025-06-02', -120, W, 'mtl. Wohngeld'),
+    B('2025-06-03', -260.74, W, 'Rucklage WEG'), B('2025-06-03', -145.04, W, 'Wohngeld'),
+    B('2025-07-01', -223.29, W, '13 Nachzahlung WEG'), B('2025-07-01', -145.04, W, 'mtl. Wohngeld'),
+    B('2025-08-01', -145.04, W, 'mtl. Wohngeld'), B('2025-09-01', -145.04, W, 'Lastschrift'),
+    B('2025-10-01', -145.04, 'Altmann . Reiner Immo', 'Hausgeld 10.25'), B('2025-11-03', -145.04, 'Altmann . Reiner Immo', 'Hausgeld'),
+    B('2025-12-01', -145.04, W, 'Hausgeld 12.25'),
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => B(`2025-${p2(m)}-15`, 350, 'Firma GmbH', `Miete  ${p2(m === 1 ? 12 : m - 1)}.${m === 1 ? 2024 : 2025}`)),
+    B('2025-04-30', -100, 'Hauptkonto', ''), B('2025-12-11', -500, 'Amperstrasse 7.2', ''),
+  ];
+  const goe = { id: 'g', name: 'Goethestraße', adresse: 'Goethestr. 14', immobilienTyp: 'kaufimmobilie', kaltmiete: 350, vermietungsmodell: 'kaltmiete', hausgeld: 145.04, mietAnpassungen: [], mietEingaenge: [], sonderumlagen: [] };
+  const e = abgleich(goe, buch, { jahr: 2025, heute: new Date(2026, 0, 5), kontoNamen: ['Goethe', 'Hauptkonto', 'Amperstrasse 7.2'], kontoGewaehlt: true });
+  gleich([e.umbuchungen, e.rueckbuchungen], [2, 1], 'Umbuchungen ausgeblendet, Rückbuchung verrechnet');
+  const hg = e.vorschlaege.filter(v => v.art === 'kostenanpassung');
+  gleich(hg.map(v => [v.daten.datum, v.daten.wert, v.daten.rueckDatum, v.daten.rueckWert]), [['2025-01-01', 120, '2025-06-01', 145.04]], 'Hausgeld 120 bis Mai, ab Juni 145,04 mit eingetragen');
+  const einmal = e.hinweise.filter(h => /Einmalzahlung/.test(h.titel));
+  gleich(einmal.map(h => h.titel), ['Hausgeld: Einmalzahlung 260,74 € im Juni 2025', 'Hausgeld: Einmalzahlung 223,29 € im Juli 2025'], 'Nur Rücklage und Nachzahlung als Einmalzahlung');
+  gleich([einmal[0].aktionen[0].id, einmal[1].aktionen[0].id], ['ruecklage', 'nachzahlung'], 'Passende Aktion zuerst (Rücklage / Nachzahlung)');
+  pruefe(!e.hinweise.some(h => /verschiedene Empfänger/.test(h.titel)), 'Verwalterwechsel ist kein Konflikt');
+  pruefe(!e.hinweise.some(h => /Dezember 2025/.test(h.titel)), 'Dezember-Miete kommt erst im Januar → kein Hinweis');
+  gleich(e.vorschlaege.filter(v => v.art === 'mieteingang').length, 12, 'Mieten auf dem gewählten Konto ohne Namen erkannt');
+  const neu = anwenden(goe, [...hg, { ...einmal[0].aktionen[0] }]);
+  gleich(getJahresDurchschnittFuerFeld(neu, 2025, 'hausgeld'), (120 * 5 + 145.04 * 7) / 12, 'Hausgeld 2025 richtig (Jan–Mai 120, ab Juni 145,04)');
+  gleich(getJahresDurchschnittFuerFeld(neu, 2026, 'hausgeld'), 145.04, 'Ab Juni dauerhaft 145,04');
+  pruefe(neu.sonderumlagen.length === 1 && neu.sonderumlagen[0].zweck === 'ruecklage' && neu.sonderumlagen[0].betrag === 260.74, 'Rücklage als Sonderumlage (Rücklage) erfasst');
+  const nb = anwenden(goe, [{ art: 'nichtBezahlt', daten: { monat: '2025-03', wohnung: null } }]);
+  pruefe(nb.mietEingaenge[0].ausnahmeTyp === 'nicht_bezahlt' && nb.mietEingaenge[0].monat === '2025-03', 'Prüffall „nicht bezahlt“ wird als Ausnahme vermerkt');
+  const aus = abgleich(merke(goe, { abgelehnt: [einmal[1].key] }), buch, { jahr: 2025, heute: new Date(2026, 0, 5), kontoNamen: ['Goethe', 'Hauptkonto', 'Amperstrasse 7.2'], kontoGewaehlt: true });
+  pruefe(!aus.hinweise.some(h => h.key === einmal[1].key) && aus.ausgeblendet === 1, 'Ausgeblendeter Prüffall kommt nicht wieder');
+}
+// Unterkonten erkennen
+{
+  const { unterkonten } = await import('../src/utils/kontoimport.js');
+  const n26Spaces = '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"\n2025-01-02,2025-01-02,"WEG",,"Direct Debit","Hausgeld","Goethestrasse, Cham",-120.00,,,\n2025-01-03,2025-01-03,"Hauptkonto",,"Debit Transfer",,"Fichtenstrasse",-50.00,,,\n2025-01-04,2025-01-04,"X",,"Debit Transfer",,"Fichtenstrasse",-10.00,,,\n';
+  const r = kontoauszugLesen(n26Spaces);
+  gleich(unterkonten(r.buchungen).map(k => k.name), ['Fichtenstrasse', 'Goethestrasse, Cham'], 'N26 Spaces aus „Account Name“');
+}
+
 // Leere Datei / anderes Jahr
 gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');
 

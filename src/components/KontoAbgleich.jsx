@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Upload, X, Check, Ban, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Undo2, Search, Lock } from 'lucide-react';
-import { kontoauszugLesen, textAusBytes, parseMitZuordnung, ZUORDNUNG_FELDER } from '../utils/kontoimport.js';
-import { abgleich, anwenden, merke, kategorienFuer, regelMuster, KATEGORIEN } from '../utils/kontoabgleich.js';
+import { kontoauszugLesen, textAusBytes, parseMitZuordnung, ZUORDNUNG_FELDER, unterkonten } from '../utils/kontoimport.js';
+import { abgleich, anwenden, merke, kategorienFuer, regelMuster, KATEGORIEN, strassen } from '../utils/kontoabgleich.js';
 import { hatJahreswerte } from '../utils/mietverlauf.js';
 
 // Kontoabgleich: Kontoauszug (CSV) hochladen → renditly vergleicht mit dem Objekt und schlägt vor.
@@ -38,15 +38,21 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
   const [suche, setSuche] = useState('');
   const [fertig, setFertig] = useState(null); // { anzahl, vorher }
   const [ziehen, setZiehen] = useState(false);
+  const [hinweisWahl, setHinweisWahl] = useState({}); // Prüffall-Schlüssel → Aktions-ID | 'ausblenden'
+  const [konten, setKonten] = useState([]); // gewählte Unterkonten (z. B. N26 Spaces) für dieses Objekt
   const inputRef = useRef(null);
 
   const arbeitsImmo = regelImmo ? { ...immo, kontoAbgleich: regelImmo.kontoAbgleich } : immo;
-  const buchungen = lesen?.buchungen || [];
-  const jahre = useMemo(() => [...new Set(buchungen.map(b => +b.datum.slice(0, 4)))].sort(), [buchungen]);
+  const alleBuchungen = lesen?.buchungen || [];
+  const alleKonten = useMemo(() => unterkonten(alleBuchungen), [alleBuchungen]);
+  const kontoNamen = alleKonten.map(k => k.name);
+  const kontoWahlFehlt = alleKonten.length > 0 && konten.length === 0;
+  const buchungen = useMemo(() => (alleKonten.length ? alleBuchungen.filter(b => konten.includes(b.konto)) : alleBuchungen), [alleBuchungen, alleKonten, konten]);
+  const jahre = useMemo(() => [...new Set(alleBuchungen.map(b => +b.datum.slice(0, 4)))].sort(), [alleBuchungen]);
 
   const ergebnis = useMemo(
-    () => (buchungen.length ? abgleich(arbeitsImmo, buchungen, { mieter, jahr, mehrereObjekte, objekte }) : null),
-    [arbeitsImmo, buchungen, mieter, jahr, objekte] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (buchungen.length && !kontoWahlFehlt ? abgleich(arbeitsImmo, buchungen, { mieter, jahr, mehrereObjekte, objekte, kontoNamen, kontoGewaehlt: alleKonten.length > 0 }) : null),
+    [arbeitsImmo, buchungen, mieter, jahr, objekte, kontoWahlFehlt] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const datei = async (f) => {
@@ -65,7 +71,15 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
       r.buchungen.forEach(b => { const y = +b.datum.slice(0, 4); zaehl[y] = (zaehl[y] || 0) + 1; });
       const ys = Object.keys(zaehl).map(Number);
       setJahr(ys.length > 1 ? ys.sort((a, b) => zaehl[b] - zaehl[a] || b - a)[0] : null);
-      setEntscheidung({}); setSchritt('ergebnis');
+      // Unterkonten: gemerkte Auswahl für dieses Objekt, sonst das Konto, dessen Name zur Adresse passt
+      const uk = unterkonten(r.buchungen).map(k => k.name);
+      if (uk.length) {
+        const gemerkt = (immo.kontoAbgleich?.konten || []).filter(k => uk.includes(k));
+        const eigene = strassen(`${immo.adresse || ''} ${immo.name || ''}`);
+        const passend = uk.filter(k => [...strassen(k)].some(x => eigene.has(x)) || (immo.name && k.toLowerCase().includes(String(immo.name).toLowerCase().slice(0, 6))));
+        setKonten(gemerkt.length ? gemerkt : passend);
+      } else setKonten([]);
+      setEntscheidung({}); setHinweisWahl({}); setSchritt('ergebnis');
     } catch (e) {
       setFehler('Die Datei konnte nicht gelesen werden. Bitte als CSV exportieren.');
     }
@@ -90,17 +104,22 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
   const ja = vorschlaege.filter(v => entscheidung[v.key] === 'ja');
   const nein = vorschlaege.filter(v => entscheidung[v.key] === 'nein');
   const regelnGeaendert = !!regelImmo && JSON.stringify(regelImmo.kontoAbgleich) !== JSON.stringify(immo.kontoAbgleich || {});
+  const hinweise = ergebnis?.hinweise || [];
+  const hinweisAktionen = hinweise.flatMap(h => { const a = h.aktionen.find(x => x.id === hinweisWahl[h.key]); return a && a.art !== 'erledigt' ? [{ ...a, key: h.key }] : []; });
+  const hinweisErledigt = hinweise.filter(h => hinweisWahl[h.key]).map(h => h.key);
+  const kontenGeaendert = alleKonten.length > 0 && JSON.stringify([...konten].sort()) !== JSON.stringify([...(immo.kontoAbgleich?.konten || [])].sort());
 
   const speichern = () => {
     const vorher = immo;
-    let neu = anwenden(arbeitsImmo, ja);
+    let neu = anwenden(arbeitsImmo, [...ja, ...hinweisAktionen]);
     neu = merke(neu, {
-      abgelehnt: nein.map(v => v.key),
+      abgelehnt: [...nein.map(v => v.key), ...hinweisErledigt],
+      ...(alleKonten.length ? { konten } : {}),
       importInfo: { am: new Date().toISOString().slice(0, 10), bank: lesen.bank, von: lesen.von, bis: lesen.bis, anzahl: buchungen.length, uebernommen: ja.length },
     });
     onUebernehmen(neu);
-    setFertig({ anzahl: ja.length, abgelehnt: nein.length, vorher });
-    setEntscheidung({}); setRegelImmo(null);
+    setFertig({ anzahl: ja.length + hinweisAktionen.length, abgelehnt: nein.length, vorher });
+    setEntscheidung({}); setHinweisWahl({}); setRegelImmo(null);
   };
   const rueckgaengig = () => { onUebernehmen(fertig.vorher); setFertig(null); };
 
@@ -251,7 +270,7 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
             </>
           )}
 
-          {schritt === 'ergebnis' && ergebnis && (
+          {schritt === 'ergebnis' && lesen?.buchungen && (
             <>
               {ungespeichert && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">Im Objekt sind noch ungespeicherte Änderungen. Beim Übernehmen werden sie mitgespeichert.</p>}
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
@@ -265,6 +284,31 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
                 </label>
               </div>
 
+              {alleKonten.length > 0 && (
+                <div className={`rounded-2xl border p-3 sm:p-4 ${kontoWahlFehlt ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200 bg-white'}`}>
+                  <p className="text-sm font-bold text-gray-900">Welche Konten gehören zu {immo.name}?</p>
+                  <p className="text-xs text-gray-500 mt-0.5">Die Datei enthält {alleKonten.length} Unterkonten (z. B. N26 Spaces). renditly prüft nur die gewählten und merkt sich die Auswahl für dieses Objekt.</p>
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {alleKonten.map(k => {
+                      const an = konten.includes(k.name);
+                      return (
+                        <button key={k.name} type="button" aria-pressed={an} onClick={() => setKonten(l => (an ? l.filter(x => x !== k.name) : [...l, k.name]))}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border ${an ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-700 border-gray-200 hover:border-indigo-300'}`}>
+                          {an && <Check size={12} className="inline -mt-0.5 mr-1" />}{k.name} <span className={an ? 'text-indigo-200' : 'text-gray-400'}>({k.anzahl})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {kontoWahlFehlt && <p className="text-xs text-indigo-700 mt-2 font-semibold">Bitte mindestens ein Konto wählen.</p>}
+                </div>
+              )}
+              {ergebnis && (ergebnis.umbuchungen > 0 || ergebnis.rueckbuchungen > 0) && (
+                <p className="text-[11px] text-gray-400">
+                  {ergebnis.umbuchungen > 0 ? `${ergebnis.umbuchungen} Umbuchung${ergebnis.umbuchungen === 1 ? '' : 'en'} zwischen deinen Konten ausgeblendet. ` : ''}
+                  {ergebnis.rueckbuchungen > 0 ? `${ergebnis.rueckbuchungen} Rückbuchung${ergebnis.rueckbuchungen === 1 ? '' : 'en'} (Lastschrift + Gutschrift) verrechnet.` : ''}
+                </p>
+              )}
+
               {fertig && (
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center justify-between gap-3">
                   <p className="text-sm text-emerald-800"><CheckCircle2 size={16} className="inline -mt-0.5 mr-1" />
@@ -275,6 +319,7 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
                 </div>
               )}
 
+              {ergebnis && (<>
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <p className="text-sm font-black text-gray-900">Vorschläge <span className="text-gray-400 font-medium">({vorschlaege.length})</span></p>
@@ -295,12 +340,25 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
 
               {ergebnis.hinweise.length > 0 && (
                 <Klapp titel="Zum Prüfen" anzahl={ergebnis.hinweise.length} farbe="amber" offen={offen.hinweise} setOffen={(x) => setOffen(o => ({ ...o, hinweise: x }))}>
-                  {ergebnis.hinweise.map((h, i) => (
-                    <div key={i} className="rounded-xl bg-amber-50 border border-amber-100 p-3">
-                      <p className="text-sm font-bold text-amber-900 flex items-center gap-1.5"><AlertTriangle size={14} /> {h.titel}</p>
-                      <p className="text-xs text-amber-800 mt-0.5">{h.text}</p>
-                    </div>
-                  ))}
+                  {ergebnis.hinweise.map((h) => {
+                    const wahl = hinweisWahl[h.key];
+                    const knopf = (id, label) => (
+                      <button key={id} type="button" aria-pressed={wahl === id} onClick={() => setHinweisWahl(w => ({ ...w, [h.key]: w[h.key] === id ? undefined : id }))}
+                        className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${wahl === id ? (id === 'ausblenden' ? 'bg-gray-700 text-white border-gray-700' : 'bg-emerald-600 text-white border-emerald-600') : 'bg-white text-gray-700 border-amber-200 hover:bg-amber-100'}`}>
+                        {wahl === id && <Check size={11} className="inline -mt-0.5 mr-1" />}{label}
+                      </button>
+                    );
+                    return (
+                      <div key={h.key} className={`rounded-xl border p-3 ${wahl ? 'bg-white border-gray-200' : 'bg-amber-50 border-amber-100'}`}>
+                        <p className="text-sm font-bold text-amber-900 flex items-center gap-1.5"><AlertTriangle size={14} /> {h.titel}</p>
+                        <p className="text-xs text-amber-800 mt-0.5">{h.text}</p>
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                          {h.aktionen.map(a => knopf(a.id, a.label))}
+                          {knopf('ausblenden', h.aktionen.length ? 'Nichts tun, ausblenden' : 'Erledigt, ausblenden')}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </Klapp>
               )}
 
@@ -347,6 +405,7 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
                 </div>
               </Klapp>
 
+              </>)}
               {(immo.kontoAbgleich?.regeln || []).length > 0 && (
                 <p className="text-[11px] text-gray-400">Gemerkte Zuordnungen: {(arbeitsImmo.kontoAbgleich?.regeln || []).map(r => `${r.muster} → ${KATEGORIEN[r.kategorie?.split(':')[0]]?.label || r.kategorie}`).join(' · ')}</p>
               )}
@@ -354,10 +413,10 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
           )}
         </div>
 
-        {schritt === 'ergebnis' && ergebnis && (
+        {schritt === 'ergebnis' && lesen?.buchungen && (
           <div className="border-t border-gray-100 px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-between bg-white rounded-b-3xl">
             <p className="text-xs text-gray-500">
-              <strong className="text-emerald-700">{ja.length} übernehmen</strong> · {nein.length} nicht übernehmen · {vorschlaege.length - ja.length - nein.length} offen
+              <strong className="text-emerald-700">{ja.length + hinweisAktionen.length} übernehmen</strong> · {nein.length} nicht übernehmen · {vorschlaege.length - ja.length - nein.length} offen{hinweisErledigt.length ? ` · ${hinweisErledigt.length} Prüffall${hinweisErledigt.length === 1 ? '' : 'fälle'} entschieden` : ''}
               {regelnGeaendert && ' · Zuordnungen geändert'}
               <span className="block text-[11px] text-gray-400 mt-0.5">
                 {ja.some(v => v.art === 'kostenanpassung') && hatJahreswerte(immo) ? 'Alte Jahreswerte werden dabei in den datierten Verlauf übernommen. ' : ''}
@@ -366,9 +425,9 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={() => { setSchritt('datei'); setLesen(null); setFertig(null); }} className="px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl">Andere Datei</button>
-              <button type="button" onClick={speichern} disabled={!ja.length && !nein.length && !regelnGeaendert}
+              <button type="button" onClick={speichern} disabled={!ja.length && !nein.length && !regelnGeaendert && !hinweisErledigt.length && !kontenGeaendert}
                 className="px-4 py-2 text-sm font-bold bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed">
-                {ja.length ? `${ja.length} Änderung${ja.length === 1 ? '' : 'en'} übernehmen` : 'Entscheidungen speichern'}
+                {ja.length + hinweisAktionen.length ? `${ja.length + hinweisAktionen.length} Änderung${ja.length + hinweisAktionen.length === 1 ? '' : 'en'} übernehmen` : 'Entscheidungen speichern'}
               </button>
             </div>
           </div>

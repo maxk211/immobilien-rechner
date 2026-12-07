@@ -24,6 +24,7 @@ const SYNONYME = {
   nameZahler: ['zahlungspflichtiger', 'zahlungspflichtigein'],
   iban: ['partneriban', 'kontonummeriban', 'ibanzahlungsbeteiligter', 'iban', 'kontonummer', 'gegenkontoiban', 'ibanbic'],
   zweck: ['verwendungszweck', 'paymentreference', 'reference', 'description', 'beschreibung', 'buchungsdetails', 'text', 'umsatzdetails'],
+  konto: ['accountname', 'kontoname', 'unterkonto', 'space'],
   status: ['status', 'buchungsstatus', 'umsatzstatus', 'state'],
   typ: ['buchungstext', 'transaktionstyp', 'type', 'umsatztyp', 'vorgang', 'umsatzart', 'buchungsart'],
 };
@@ -143,7 +144,7 @@ export function spaltenErkennen(kopf) {
   const nimm = (feld) => { const i = spalteFuer(k, feld, belegt); if (i >= 0) { z[feld] = i; belegt.add(i); } };
   // DKB trennt Empfänger und Zahler in zwei Spalten — vor dem allgemeinen „Name“ suchen
   nimm('nameEmpfaenger'); nimm('nameZahler');
-  ['datum', 'betrag', 'name', 'iban', 'zweck', 'typ', 'sollHaben', 'status'].forEach(nimm);
+  ['datum', 'betrag', 'name', 'iban', 'zweck', 'typ', 'sollHaben', 'status', 'konto'].forEach(nimm);
   nimm('soll'); nimm('haben');
   return z;
 }
@@ -191,7 +192,7 @@ export function parseMitZuordnung(rows, kopfIdx, z) {
     const iban = z.iban != null ? String(r[z.iban] || '').replace(/\s/g, '').toUpperCase() : '';
     const schluessel = `${datum}|${betrag}|${norm(name)}|${norm(zweck).slice(0, 40)}`;
     gesehen[schluessel] = (gesehen[schluessel] || 0) + 1;
-    buchungen.push({ id: 'k' + hash(schluessel + '#' + gesehen[schluessel]), datum, betrag, name: name || '', iban, zweck, typ: z.typ != null ? r[z.typ] || '' : '' });
+    buchungen.push({ id: 'k' + hash(schluessel + '#' + gesehen[schluessel]), datum, betrag, name: name || '', iban, zweck, typ: z.typ != null ? r[z.typ] || '' : '', ...(z.konto != null && r[z.konto] ? { konto: String(r[z.konto]).trim() } : {}) });
   }
   buchungen.sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0));
   return { buchungen, uebersprungen };
@@ -231,3 +232,19 @@ export const ZUORDNUNG_FELDER = [
   ['datum', 'Datum', true], ['betrag', 'Betrag', true], ['name', 'Empfänger / Zahler', false],
   ['zweck', 'Verwendungszweck', false], ['iban', 'IBAN', false],
 ];
+
+// Unterkonten (z. B. N26 Spaces) einer Datei — nur wenn es mehr als eines gibt
+export function unterkonten(buchungen) {
+  const z = {};
+  (buchungen || []).forEach(b => { if (b.konto) z[b.konto] = (z[b.konto] || 0) + 1; });
+  const liste = Object.entries(z).map(([name, anzahl]) => ({ name, anzahl })).sort((a, b) => b.anzahl - a.anzahl);
+  return liste.length > 1 ? liste : [];
+}
+
+// Umbuchungen zwischen eigenen Unterkonten erkennen: Gegenpartei heißt wie eines deiner Konten
+const nk = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+export function istUmbuchung(b, kontoNamen) {
+  const n = nk(b.name);
+  if (!n) return false;
+  return kontoNamen.some(k => nk(k) === n) || n === 'hauptkonto';
+}

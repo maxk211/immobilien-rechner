@@ -101,5 +101,35 @@ for (const [name, immo] of [
   await act(async () => { root.unmount(); });
 }
 
+// ── N26 mit mehreren Spaces + Prüffall mit Aktion ──
+{
+  const kopf = '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"\n';
+  const z = (d, name, zweck, konto, betrag) => `${d},${d},"${name}",,"Direct Debit","${zweck}","${konto}",${betrag},,,`;
+  const rows = [];
+  for (let m = 1; m <= 6; m++) rows.push(z(`2025-0${m}-02`, 'WEG Goethestr. 10', m === 1 ? 'mtl. Wohngeld' : 'mtl. Wohngeld', 'Goethestrasse, Cham', '-145.04'));
+  rows.push(z('2025-06-03', 'WEG Goethestr. 10', 'Rucklage WEG', 'Goethestrasse, Cham', '-260.74'));
+  for (let m = 1; m <= 6; m++) rows.push(z(`2025-0${m}-05`, 'Stadtwerke', 'Strom Fichtenstr', 'Fichtenstrasse', '-43.00'));
+  rows.push(z('2025-03-01', 'Hauptkonto', '', 'Goethestrasse, Cham', '-100.00'));
+  const immo = { id: 'g1', name: 'Goethestraße', adresse: 'Goethestr. 14, Cham', immobilienTyp: 'kaufimmobilie', aktiv: true, kaufpreis: 200000, kaufdatum: '2020-01-01', kaltmiete: 0, hausgeld: 145.04, finanzierungsphasen: [], mietAnpassungen: [], mietEingaenge: [], sonderumlagen: [] };
+  const gespeichert = [];
+  const root = createRoot(document.getElementById('root'));
+  await act(async () => { root.render(<ImmobilienDetail immobilie={immo} onClose={()=>{}} onSave={(p) => { gespeichert.push(p); }} portfolio={[immo]} mieterListe={[]} aufgaben={[]} />); });
+  await act(async () => { knopf(document, /Kontoabgleich/).click(); });
+  await ladeDatei(kopf + rows.join('\n'));
+  ok(/Welche Konten gehören zu Goethestraße/.test(document.body.textContent), 'Spaces: Auswahl wird angezeigt');
+  const chip = (re) => [...document.querySelectorAll('button[aria-pressed]')].find(b => re.test(b.textContent));
+  ok(chip(/^.*Goethestrasse, Cham/)?.getAttribute('aria-pressed') === 'true' && chip(/Fichtenstrasse/)?.getAttribute('aria-pressed') === 'false', 'Passender Space vorausgewählt');
+  ok(/1 Umbuchung zwischen deinen Konten ausgeblendet/.test(document.body.textContent), 'Umbuchung ans Hauptkonto ausgeblendet');
+  ok(!/Strom/.test([...document.querySelectorAll('div.rounded-2xl.border')].filter(d => d.querySelector('button[aria-pressed]') && /Übernehmen/.test(d.textContent)).map(d => d.textContent).join(' ')), 'Strom aus anderem Space nicht vorgeschlagen');
+  const ruecklageKnopf = knopf(document, /Als Rücklage-Zahlung erfassen/);
+  ok(!!ruecklageKnopf, 'Prüffall Einmalzahlung hat Aktionen');
+  await act(async () => { ruecklageKnopf.click(); });
+  await act(async () => { knopf(document, /1 Änderung übernehmen/).click(); });
+  const s1 = gespeichert[gespeichert.length - 1];
+  ok(s1 && s1.sonderumlagen?.length === 1 && s1.sonderumlagen[0].zweck === 'ruecklage', 'Rücklage-Zahlung als Sonderumlage gespeichert');
+  ok(JSON.stringify(s1.kontoAbgleich.konten) === JSON.stringify(['Goethestrasse, Cham']), 'Space-Auswahl am Objekt gemerkt');
+  await act(async () => { root.unmount(); });
+}
+
 console.log(fehler ? `Kontoabgleich-UI: ${fehler} Fehler` : 'Kontoabgleich-UI: alles grün');
 process.exit(fehler ? 1 : 0);
