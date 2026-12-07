@@ -520,7 +520,7 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
       vorschlag({
         key: `kosten|${zielKey}|${a.start}|${a.monatlich}`, art: 'kostenanpassung', kategorie: kat, buchung: liste.find(b => b.datum.slice(0, 7) === a.start),
         titel: ist > 0 ? `${label} ab ${monatName(a.start)}: ${eur(ist)} → ${eur(a.monatlich)}?` : `${label} ab ${monatName(a.start)} mit ${eur(a.monatlich)}/Monat eintragen?`,
-        text: `${anz} Zahlung${anz === 1 ? '' : 'en'} an ${liste.find(b => b.datum.slice(0, 7) === a.start)?.name || label}${rhythmus(a.luecke)}. ${ist > 0 ? `In renditly hinterlegt: ${eur(ist)}/Monat.` : 'In renditly ist dafür noch nichts hinterlegt.'} Wird ab dem 01.${a.start.slice(5, 7)}.${a.start.slice(0, 4)} eingetragen — auch rückwirkend, frühere Monate bleiben unverändert.`,
+        text: `${anz} Zahlung${anz === 1 ? '' : 'en'} an ${liste.find(b => b.datum.slice(0, 7) === a.start)?.name || label}${rhythmus(a.luecke)} (${monatName(a.start)}${anz > 1 ? ` – ${monatName(a.monate[anz - 1].monat)}` : ''}). ${ist > 0 ? `In renditly hinterlegt: ${eur(ist)}/Monat.` : 'In renditly ist dafür noch nichts hinterlegt.'} ${geltung(immo, ziel.feld, `${a.start}-01`)}`,
         alt: ist, neu: a.monatlich, daten: { ziel, datum: `${a.start}-01`, wert: a.monatlich },
       });
     });
@@ -544,6 +544,18 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
     }
   }
   return ergebnis;
+}
+
+// Wie lange gilt ein neuer Wert ab Datum? Bis zur nächsten schon hinterlegten Änderung dieses Postens.
+function geltung(immo, feld, datum) {
+  const naechste = (immo.mietAnpassungen || []).filter(x => x && x.datum && x[feld] != null && x[feld] !== '' && String(x.datum).slice(0, 10) > datum)
+    .sort((x, y) => (x.datum < y.datum ? -1 : 1))[0];
+  const vorher = `Gilt ab ${datumDe(datum)}; Monate davor bleiben unverändert`;
+  if (naechste) {
+    const bis = new Date(naechste.datum); bis.setDate(0);
+    return `${vorher}. Gilt bis ${datumDe(bis.toISOString().slice(0, 10))} — ab ${datumDe(String(naechste.datum).slice(0, 10))} bleibt deine hinterlegte Änderung (${eur(zahl(naechste[feld]))}).`;
+  }
+  return `${vorher}. Danach ist keine weitere Änderung hinterlegt — der Wert gilt dann bis heute weiter. Hat sich der Betrag später wieder geändert, trag das als eigene Änderung ein.`;
 }
 
 const datumDe = (s) => `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}`;
