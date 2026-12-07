@@ -1,0 +1,103 @@
+// Kontoabgleich in der Oberfläche: Datei laden → Vorschläge → einzeln entscheiden → gespeichert → Rückgängig
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'https://www.renditly.de/app', pretendToBeVisual: true });
+const w = dom.window;
+for (const k of ['window','document','HTMLElement','Node','Element','MutationObserver','Event','KeyboardEvent','MouseEvent','FocusEvent','CustomEvent','getComputedStyle','requestAnimationFrame','cancelAnimationFrame','HTMLInputElement','HTMLSelectElement']) { try { globalThis[k] = w[k]; } catch {} }
+Object.defineProperty(globalThis, 'navigator', { value: w.navigator, configurable: true });
+w.matchMedia = () => ({ matches:false, addListener(){}, removeListener(){}, addEventListener(){}, removeEventListener(){} }); globalThis.matchMedia = w.matchMedia;
+w.HTMLElement.prototype.scrollTo = function () {}; w.HTMLElement.prototype.scrollIntoView = function () {};
+w.confirm = () => true; globalThis.confirm = w.confirm;
+globalThis.localStorage = { getItem:()=>null, setItem(){}, removeItem(){} };
+globalThis.fetch = async () => ({ ok: false, json: async () => ({}) });
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+setTimeout(() => { console.log('TIMEOUT'); process.exit(2); }, 60000);
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { act } = React;
+const { default: ImmobilienDetail } = await import('../src/components/ImmobilienDetail.jsx');
+const { _testRundlauf } = await import('../src/supabaseClient.js');
+
+let fehler = 0;
+const ok = (b, t) => { if (!b) fehler++; console.log(`${b ? '✓' : '✗'} ${t}`); };
+const knopf = (root, re) => [...root.querySelectorAll('button')].find(b => re.test(b.textContent.trim()));
+const knoepfe = (root, re) => [...root.querySelectorAll('button')].filter(b => re.test(b.textContent.trim()));
+const warte = () => new Promise(r => setTimeout(r, 0));
+
+const p2 = (n) => String(n).padStart(2, '0');
+const csv = 'Buchungstag;Empfänger;Verwendungszweck;Betrag\n' + Array.from({ length: 6 }, (_, i) => i + 1).map(m =>
+  `01.${p2(m)}.2025;Max Mieter;Miete;850,00\n02.${p2(m)}.2025;Hausverwaltung Müller;Hausgeld;${m >= 3 ? '-312,00' : '-290,00'}\n05.${p2(m)}.2025;REWE;Einkauf;-20,00`).join('\n');
+
+const ladeDatei = async (text) => {
+  const input = document.querySelector('[data-testid="konto-datei"]');
+  const bytes = new TextEncoder().encode(text);
+  const datei = { name: 'umsaetze.csv', arrayBuffer: async () => bytes.buffer };
+  Object.defineProperty(input, 'files', { value: [datei], configurable: true });
+  await act(async () => { input.dispatchEvent(new w.Event('change', { bubbles: true })); await warte(); await warte(); });
+};
+
+// ── Eigentumswohnung ──
+{
+  const immo = { id: 'e1', name: 'ETW Test', immobilienTyp: 'kaufimmobilie', aktiv: true, kaufpreis: 200000, kaufdatum: '2020-01-01', kaltmiete: 850, vermietungsmodell: 'kaltmiete', hausgeld: 290, finanzierungsphasen: [], mietAnpassungen: [], mietEingaenge: [] };
+  const gespeichert = [];
+  const root = createRoot(document.getElementById('root'));
+  const render = (i) => root.render(<ImmobilienDetail immobilie={i} onClose={()=>{}} onSave={(p) => { gespeichert.push(p); }} portfolio={[i]} mieterListe={[{ id: 'm1', immobilie_id: 'e1', name: 'Max Mieter', aktiv: true }]} aufgaben={[]} />);
+  await act(async () => { render(immo); });
+  await act(async () => { knopf(document, /Kontoabgleich/).click(); });
+  ok(!!document.querySelector('[role="dialog"][aria-label="Kontoauszug abgleichen"]'), 'Kontoabgleich öffnet sich');
+  await ladeDatei(csv);
+  const text = document.body.textContent;
+  ok(/6 Vorschläge|Vorschläge \(7\)/.test(text) || /Vorschläge/.test(text), 'Vorschläge sichtbar');
+  ok(knoepfe(document, /^Übernehmen$/).length === 7, `7 Vorschläge (6 × Miete + Hausgeld ab März) — gefunden ${knoepfe(document, /^Übernehmen$/).length}`);
+  ok(gespeichert.length === 0, 'Ohne Bestätigung wird nichts gespeichert');
+  const speichernKnopf = () => knopf(document, /Änderung.*übernehmen|Entscheidungen speichern/);
+  ok(speichernKnopf().disabled, 'Speichern gesperrt, solange nichts entschieden ist');
+  // Miete Januar übernehmen, Miete Februar NICHT, Hausgeld übernehmen, Rest offen lassen
+  const karten = () => [...document.querySelectorAll('div.rounded-2xl.border')].filter(d => d.querySelector('button[aria-pressed]'));
+  const karte = (re) => karten().find(k => re.test(k.textContent));
+  await act(async () => { knopf(karte(/Januar 2025/), /^Übernehmen$/).click(); });
+  await act(async () => { knopf(karte(/Februar 2025/), /Nicht übernehmen/).click(); });
+  await act(async () => { knopf(karte(/Hausgeld/), /^Übernehmen$/).click(); });
+  ok(/2 übernehmen · 1 nicht übernehmen · 4 offen/.test(document.body.textContent), 'Zähler: 2 übernehmen, 1 abgelehnt, 4 offen');
+  await act(async () => { speichernKnopf().click(); });
+  ok(gespeichert.length === 1, 'Sofort gespeichert');
+  const s = gespeichert[0];
+  ok((s.mietEingaenge || []).length === 1 && s.mietEingaenge[0].monat === '2025-01' && s.mietEingaenge[0].betrag === 850, 'Nur Januar als Mieteingang');
+  ok((s.mietAnpassungen || []).some(a => a.datum === '2025-03-01' && a.hausgeld === 312), 'Hausgeld ab 01.03.2025 = 312 (rückwirkend)');
+  ok(s.hausgeld === 290, 'Basis-Hausgeld unverändert');
+  ok((s.kontoAbgleich?.abgelehnt || []).length === 1, 'Abgelehnter Vorschlag gemerkt');
+  // Speicher-Rundlauf (DB-Format)
+  const zurueck = _testRundlauf.dbToApp({ ..._testRundlauf.appToDb(s), id: 'e1' });
+  ok(JSON.stringify(zurueck.kontoAbgleich) === JSON.stringify(s.kontoAbgleich) && zurueck.mietEingaenge[0].konto === s.mietEingaenge[0].konto, 'Kontoabgleich + konto-ID überstehen Speichern/Laden');
+  await act(async () => { render({ ...immo, ...s }); });
+  ok(/1 Änderung|2 Änderungen/.test(document.body.textContent) && !!knopf(document, /Rückgängig/), 'Erfolgsmeldung mit Rückgängig');
+  ok(knoepfe(document, /^Übernehmen$/).length === 4, `Danach nur noch 4 offene Vorschläge — gefunden ${knoepfe(document, /^Übernehmen$/).length}`);
+  ok(/Früher abgelehnt/.test(document.body.textContent), 'Abgelehnte separat aufgeführt');
+  await act(async () => { knopf(document, /Rückgängig/).click(); });
+  const r = gespeichert[gespeichert.length - 1];
+  ok((r.mietEingaenge || []).length === 0 && !(r.mietAnpassungen || []).some(a => a.hausgeld === 312), 'Rückgängig stellt den alten Stand wieder her');
+  await act(async () => { root.unmount(); });
+}
+
+// ── Mehrfamilienhaus + Arbitrage: Knopf da, Abgleich läuft ──
+for (const [name, immo] of [
+  ['MFH', { id: 'h1', name: 'MFH', immobilienTyp: 'mehrfamilienhaus', aktiv: true, kaufpreis: 600000, kaufdatum: '2019-01-01', finanzierungsphasen: [], wohnungen: [{ name: 'WE 1', kaltmiete: 850, wohnflaeche: 60, mieterName: 'Max Mieter', mietbeginn: '2020-01-01', mietEingaenge: [] }] }],
+  ['Arbitrage', { id: 'a1', name: 'Arbitrage', immobilienTyp: 'mietimmobilie', aktiv: true, eigeneWarmmiete: 1100, untermieteProZimmer: 425, anzahlZimmerVermietet: 2, mietvertragStart: '2023-01-01', mietAnpassungen: [], mietEingaenge: [] }],
+]) {
+  const gespeichert = [];
+  const root = createRoot(document.getElementById('root'));
+  await act(async () => { root.render(<ImmobilienDetail immobilie={immo} onClose={()=>{}} onSave={(p) => { gespeichert.push(p); }} portfolio={[immo]} mieterListe={[]} aufgaben={[]} />); });
+  const k = knopf(document, /Kontoabgleich/);
+  ok(!!k, `${name}: Knopf Kontoabgleich vorhanden`);
+  await act(async () => { k.click(); });
+  await ladeDatei(csv);
+  const n = knoepfe(document, /^Übernehmen$/).length;
+  ok(n > 0, `${name}: ${n} Vorschläge`);
+  await act(async () => { knopf(document, /Alle übernehmen/)?.click(); });
+  await act(async () => { knopf(document, /Änderung.*übernehmen/).click(); });
+  ok(gespeichert.length === 1, `${name}: gespeichert`);
+  if (name === 'MFH') ok((gespeichert[0].wohnungen[0].mietEingaenge || []).length === 6, 'MFH: 6 Mieteingänge an WE 1');
+  await act(async () => { root.unmount(); });
+}
+
+console.log(fehler ? `Kontoabgleich-UI: ${fehler} Fehler` : 'Kontoabgleich-UI: alles grün');
+process.exit(fehler ? 1 : 0);

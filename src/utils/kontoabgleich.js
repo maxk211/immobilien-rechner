@@ -1,0 +1,426 @@
+// Kontoabgleich — vergleicht Buchungen aus dem Kontoauszug mit dem, was im Objekt hinterlegt ist,
+// und macht VORSCHLÄGE. Übernommen wird nur, was der Nutzer ausdrücklich bestätigt (anwenden()).
+//
+// Geschrieben wird ausschließlich über die bestehenden Quellen:
+//   Mieteingänge      → immo.mietEingaenge / wohnungen[i].mietEingaenge (mit konto-ID gegen Doppelte)
+//   Miete             → immo.mietAnpassungen (setzeMietanpassung)
+//   Kosten mit Verlauf→ immo.mietAnpassungen (Eintrag { datum, [feld]: wert }, auch rückwirkend)
+//   Kosten ohne Verlauf (Grundsteuer, Versicherung, Arbitrage-Nebenkosten, MFH-Hauskosten) → das Feld selbst
+// So steht jede Zahl weiter nur an einer Stelle.
+
+import { zahl } from './zahlen.js';
+import { mietZeilen, setzeMietanpassung, hatJahreswerte, jahreswerteUebernehmen } from './mietverlauf.js';
+import { berechneMietStatusFuerMonat } from './miete.js';
+import { weMieteImMonat, weVermietetImMonat, hauskostenVon } from './mfh.js';
+import { darlehensVerlauf, hatDarlehen } from './darlehen.js';
+
+// ── Kategorien ────────────────────────────────────────────────────────────────
+export const KATEGORIEN = {
+  miete:        { label: 'Mieteingang', ein: true },
+  hauptmiete:   { label: 'Miete an Vermieter', muster: /\bmiete\b|warmmiete|kaltmiete|mietzahlung/ },
+  hausgeld:     { label: 'Hausgeld', muster: /hausgeld|wohngeld|\bweg\b|eigent(ue|ü)mergemeinschaft|hausverwaltung|wirtschaftsplan/ },
+  verwaltung:   { label: 'Verwaltung (SEV)', muster: /sondereigentumsverwaltung|\bsev\b|mietverwaltung|mietsonderverwaltung/ },
+  rundfunk:     { label: 'Rundfunkbeitrag (GEZ)', muster: /rundfunk|beitragsservice|ard\W*zdf|\bgez\b/ },
+  internet:     { label: 'Internet / WLAN', muster: /telekom|vodafone|\bo2\b|telefonica|1\s?&\s?1|1und1|congstar|pyur|unitymedia|netcologne|m-net|glasfaser|kabel deutschland|\bdsl\b|internet|wlan/ },
+  strom:        { label: 'Strom', muster: /strom|stadtwerke|vattenfall|e\.on|\beon\b|enbw|yello|lichtblick|tibber|octopus|ostrom|eprimo|naturstrom|rheinenergie|mainova|\bswm\b|energieversorg/ },
+  heizung:      { label: 'Heizung / Gas', muster: /\bgas\b|erdgas|fernw(ae|ä)rme|heiz(oe|ö)l|heizung|w(ae|ä)rmelieferung/ },
+  grundsteuer:  { label: 'Grundsteuer', muster: /grundsteuer|grundbesitzabgabe|stadtkasse|gemeindekasse|kreiskasse|steueramt|kasse der stadt|stadt\s?verwaltung/ },
+  versicherung: { label: 'Gebäudeversicherung', muster: /geb(ae|ä)udeversicherung|wohngeb(ae|ä)ude|haus- und grund|grundbesitzerhaftpflicht|vermieterrechtsschutz|versicherung/ },
+  kredit:       { label: 'Kreditrate', muster: /darlehen|annuit|tilgung|baufinanz|immobilienkredit|kreditrate|\bkredit\b/ },
+  ignorieren:   { label: 'Gehört nicht zum Objekt' },
+};
+
+// Welche Kategorie wohin schreibt — je Objektart
+const ZIELE = {
+  kaufimmobilie: {
+    hausgeld: { feld: 'hausgeld', datiert: true },
+    verwaltung: { feld: 'verwaltung', datiert: true },
+    rundfunk: { feld: 'rundfunk', datiert: true },
+    internet: { feld: 'internet', datiert: true },
+    strom: { feld: 'strom', datiert: true },
+    heizung: { feld: 'heizung', datiert: true },
+    grundsteuer: { feld: 'grundsteuerMonat', jaehrlich: true },
+    versicherung: { feld: 'versicherungMonat', jaehrlich: true },
+  },
+  mietimmobilie: {
+    hauptmiete: { feld: 'eigeneWarmmiete', datiert: true },
+    strom: { feld: 'arbitrageStrom' },
+    internet: { feld: 'arbitrageInternet' },
+    rundfunk: { feld: 'arbitrageGEZ', standard: 18.36 },
+    heizung: { feld: 'arbitrageHeizung' },
+  },
+  mehrfamilienhaus: {
+    hausgeld: { pfad: ['hauskosten', 'hausverwaltung'] },
+    verwaltung: { pfad: ['hauskosten', 'hausverwaltung'] },
+    strom: { pfad: ['hauskosten', 'strom'] },
+    internet: { pfad: ['hauskosten', 'internet'] },
+    grundsteuer: { pfad: ['hauskosten', 'grundsteuer'], jaehrlich: true },
+    versicherung: { pfad: ['hauskosten', 'versicherung'], jaehrlich: true },
+  },
+};
+const typVon = (immo) => (immo?.immobilienTyp === 'mehrfamilienhaus' ? 'mehrfamilienhaus' : immo?.immobilienTyp === 'mietimmobilie' ? 'mietimmobilie' : 'kaufimmobilie');
+
+// Kategorien, die man bei dieser Objektart von Hand zuordnen kann
+export function kategorienFuer(immo) {
+  const typ = typVon(immo);
+  const liste = [['miete', KATEGORIEN.miete.label]];
+  if (typ === 'mehrfamilienhaus') {
+    liste.length = 0;
+    (immo.wohnungen || []).forEach((w, i) => liste.push([`miete:${i}`, `Miete ${w.name || `WE ${i + 1}`}${w.mieterName ? ` (${w.mieterName})` : ''}`]));
+  }
+  Object.keys(ZIELE[typ]).forEach(k => { if (!liste.some(([x]) => x === k)) liste.push([k, KATEGORIEN[k].label]); });
+  if (typ !== 'mietimmobilie') liste.push(['kredit', KATEGORIEN.kredit.label]);
+  liste.push(['ignorieren', KATEGORIEN.ignorieren.label]);
+  return liste;
+}
+
+// ── Hilfen ────────────────────────────────────────────────────────────────────
+const text = (b) => ` ${b.name || ''} ${b.zweck || ''} `.toLowerCase().replace(/\s+/g, ' ');
+const nurBuchstaben = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+export const regelMuster = (b) => (b.iban ? b.iban : nurBuchstaben(b.name || b.zweck).slice(0, 40));
+const regelPasst = (r, b) => (r.muster.length >= 15 && /^[A-Z]{2}\d/.test(r.muster) ? b.iban === r.muster : ` ${nurBuchstaben(b.name + ' ' + b.zweck)} `.includes(r.muster));
+const mk = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+const mitte = (y, m) => new Date(y, m - 1, 15, 12);
+const r2 = (x) => Math.round(x * 100) / 100;
+const eur = (x) => `${(Math.round(x * 100) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+export const monatName = (key) => { const [y, m] = key.split('-').map(Number); return `${MONATE[m - 1]} ${y}`; };
+const STOPP = new Set(['herr', 'frau', 'und', 'gbr', 'mbh', 'gmbh', 'familie', 'eheleute', 'miete', 'dr']);
+const namensTeile = (name) => nurBuchstaben(name).split(' ').filter(t => t.length >= 3 && !STOPP.has(t));
+
+// Monat, für den eine Mietzahlung gilt: im Verwendungszweck genannt, sonst Zahlungsdatum
+// (ab dem 25. zählt sie für den Folgemonat — Miete wird im Voraus gezahlt).
+export function mietMonat(b) {
+  const z = ` ${nurBuchstaben(b.zweck)} `;
+  const y0 = +b.datum.slice(0, 4);
+  let m = z.match(/\b(0?[1-9]|1[0-2])\s(20\d\d)\b/) || String(b.zweck || '').match(/\b(0?[1-9]|1[0-2])[./-](20\d\d)\b/);
+  if (m) return mk(+m[2], +m[1]);
+  m = String(b.zweck || '').match(/\b(20\d\d)-(0[1-9]|1[0-2])\b/);
+  if (m) return mk(+m[1], +m[2]);
+  const mn = ['januar', 'februar', 'maerz', 'april', 'mai', 'juni', 'juli', 'august', 'september', 'oktober', 'november', 'dezember'];
+  for (let i = 0; i < 12; i++) {
+    const t = z.match(new RegExp(`\\b${mn[i]}\\s?(20\\d\\d)?\\b`));
+    if (t) {
+      let y = t[1] ? +t[1] : y0;
+      if (!t[1] && i === 0 && +b.datum.slice(5, 7) === 12) y = y0 + 1;
+      return mk(y, i + 1);
+    }
+  }
+  const d = new Date(b.datum + 'T12:00:00');
+  if (d.getDate() >= 25) d.setMonth(d.getMonth() + 1, 1);
+  return mk(d.getFullYear(), d.getMonth() + 1);
+}
+
+// Hinterlegter Monatswert eines Felds zu einem Stichtag (gleiche Regel wie Cashflow/Steuer:
+// alter Jahreswert hat Vorrang, sonst Basiswert + datierte Anpassungen)
+export function hinterlegt(immo, ziel, datum) {
+  if (ziel.pfad) return zahl(hauskostenVon(immo)[ziel.pfad[1]]);
+  const feld = ziel.feld;
+  if (ziel.datiert) {
+    const hist = (immo.mietHistorie || {})[String(datum.getFullYear())]?.[feld];
+    if (hist != null && hist !== '') return zahl(hist);
+    let w = zahl(immo[feld]);
+    [...(immo.mietAnpassungen || [])].filter(a => a && a.datum && a[feld] != null && a[feld] !== '')
+      .sort((a, b) => new Date(a.datum) - new Date(b.datum))
+      .forEach(a => { if (new Date(a.datum) <= datum) w = zahl(a[feld]); });
+    return w;
+  }
+  return immo[feld] == null || immo[feld] === '' ? (ziel.standard ?? 0) : zahl(immo[feld]);
+}
+
+function sollMieteETW(immo, y, m) {
+  const d = mitte(y, m);
+  const z = mietZeilen(immo).filter(r => r.d <= d);
+  const kalt = z.length ? z[z.length - 1].neu : (mietZeilen(immo)[0]?.alt ?? zahl(immo.kaltmiete));
+  const nk = (immo.vermietungsmodell || 'kaltmiete') === 'kaltmiete_nk' ? zahl(immo.nebenkostenVomMieter) : 0;
+  return { kalt, nk, soll: kalt + nk };
+}
+function sollMieteArbitrage(immo, y, m) {
+  const d = mitte(y, m);
+  let u = zahl(immo.untermieteProZimmer);
+  [...(immo.mietAnpassungen || [])].filter(a => a && a.datum && a.untermieteProZimmer != null && a.untermieteProZimmer !== '')
+    .sort((a, b) => new Date(a.datum) - new Date(b.datum)).forEach(a => { if (new Date(a.datum) <= d) u = zahl(a.untermieteProZimmer); });
+  return { kalt: u * zahl(immo.anzahlZimmerVermietet), nk: 0, soll: u * zahl(immo.anzahlZimmerVermietet) };
+}
+
+// ── Kategorie einer Buchung ───────────────────────────────────────────────────
+export function kategorisiere(b, ctx) {
+  const regel = (ctx.regeln || []).find(r => regelPasst(r, b));
+  if (regel) return { kategorie: regel.kategorie, perRegel: true };
+  const t = text(b);
+  if (b.betrag > 0) {
+    if (ctx.typ === 'mehrfamilienhaus') {
+      const idx = ctx.wohnungsMieter.findIndex(x => (x.iban && x.iban === b.iban) || x.teile.some(p => t.includes(p)));
+      if (idx >= 0) return { kategorie: `miete:${ctx.wohnungsMieter[idx].idx}` };
+      return { kategorie: null, mieteVermutet: /miete/.test(t) };
+    }
+    const namentlich = ctx.mieter.some(x => (x.iban && x.iban === b.iban) || x.teile.some(p => t.includes(p)));
+    if (namentlich || /\bmiete\b|kaltmiete|warmmiete|mietzahlung|untermiete|nk[- ]?vorauszahlung/.test(t)) return { kategorie: 'miete' };
+    return { kategorie: null };
+  }
+  if (ctx.kreditMuster && ctx.kreditMuster.test(t)) return { kategorie: 'kredit' };
+  for (const k of ['rundfunk', 'hausgeld', 'verwaltung', 'grundsteuer', 'kredit', 'internet', 'heizung', 'strom', 'versicherung', 'hauptmiete']) {
+    if (k === 'hauptmiete' && ctx.typ !== 'mietimmobilie') continue;
+    if (KATEGORIEN[k].muster.test(t)) return { kategorie: k };
+  }
+  return { kategorie: null };
+}
+
+// Monatswert aus Zahlungen (vierteljährlich gezahlter Rundfunkbeitrag → ÷ 3 usw.)
+function monatswerte(liste, kategorie) {
+  const proMonat = new Map();
+  liste.forEach(b => { const k = b.datum.slice(0, 7); proMonat.set(k, (proMonat.get(k) || 0) + Math.abs(b.betrag)); });
+  const monate = [...proMonat.keys()].sort();
+  const idx = (k) => { const [y, m] = k.split('-').map(Number); return y * 12 + m - 1; };
+  return monate.map((k, i) => {
+    let luecke = i < monate.length - 1 ? idx(monate[i + 1]) - idx(k) : (i > 0 ? idx(k) - idx(monate[i - 1]) : (kategorie === 'rundfunk' ? 3 : 1));
+    luecke = [1, 2, 3, 6, 12].reduce((best, x) => (Math.abs(x - luecke) < Math.abs(best - luecke) ? x : best), 1);
+    return { monat: k, betrag: r2(proMonat.get(k)), luecke, monatlich: r2(proMonat.get(k) / luecke) };
+  });
+}
+
+// ── Abgleich ──────────────────────────────────────────────────────────────────
+// optionen: { mieter: [{ name, iban }], jahr: 2025 | null, regeln, abgelehnt: [key], heute }
+export function abgleich(immo, alleBuchungen, optionen = {}) {
+  const typ = typVon(immo);
+  const heute = optionen.heute || new Date();
+  const regeln = optionen.regeln || immo.kontoAbgleich?.regeln || [];
+  const abgelehnt = new Set(optionen.abgelehnt || immo.kontoAbgleich?.abgelehnt || []);
+  const jahr = optionen.jahr || null;
+  const buchungen = (alleBuchungen || []).filter(b => !jahr || b.datum.startsWith(String(jahr)));
+  const ergebnis = { vorschlaege: [], abgelehnt: [], passt: [], hinweise: [], unzugeordnet: [], zuordnung: {} };
+  if (!buchungen.length) return ergebnis;
+  const von = buchungen[0].datum.slice(0, 7), bis = buchungen[buchungen.length - 1].datum.slice(0, 7);
+  ergebnis.zeitraum = { von, bis };
+
+  const institute = [
+    ...(immo.finanzierungsphasen || []).map(p => p.kreditinstitut),
+    ...(immo.weitereDarlehen || []).flatMap(d => [d.name, ...(d.phasen || []).map(p => p.kreditinstitut)]),
+  ].map(nurBuchstaben).filter(s => s && s.length >= 3 && !/^darlehen/.test(s));
+  const ctx = {
+    typ, regeln,
+    mieter: (optionen.mieter || []).map(m => ({ iban: String(m.iban || '').replace(/\s/g, '').toUpperCase(), teile: namensTeile(m.name) })).filter(m => m.iban || m.teile.length),
+    wohnungsMieter: (immo.wohnungen || []).map((w, i) => ({ idx: i, iban: String(w.mieterIban || '').replace(/\s/g, '').toUpperCase(), teile: namensTeile(w.mieterName) })).filter(x => x.iban || x.teile.length),
+    kreditMuster: institute.length ? new RegExp(institute.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')) : null,
+  };
+
+  const nachKat = {};
+  buchungen.forEach(b => {
+    const { kategorie, perRegel, mieteVermutet } = kategorisiere(b, ctx);
+    ergebnis.zuordnung[b.id] = kategorie;
+    if (!kategorie) { ergebnis.unzugeordnet.push({ ...b, mieteVermutet }); return; }
+    if (kategorie === 'ignorieren') return;
+    (nachKat[kategorie] = nachKat[kategorie] || []).push({ ...b, perRegel });
+  });
+
+  const vorschlag = (v) => (abgelehnt.has(v.key) ? ergebnis.abgelehnt : ergebnis.vorschlaege).push(v);
+  const monateImAuszug = [];
+  { let [y, m] = von.split('-').map(Number); const [by, bm] = bis.split('-').map(Number);
+    while (y < by || (y === by && m <= bm)) { monateImAuszug.push([y, m]); m++; if (m > 12) { m = 1; y++; } } }
+
+  // ── Mieteingänge ──
+  const mieteVerarbeiten = (liste, { eingaenge, soll, dauerauftrag, wohnung = null, label }) => {
+    const proMonat = {};
+    liste.forEach(b => {
+      const monat = mietMonat(b);
+      const [y, m] = monat.split('-').map(Number);
+      (proMonat[monat] = proMonat[monat] || []).push(b);
+      const schon = (eingaenge || []).find(e => e.konto === b.id);
+      if (schon) { ergebnis.passt.push({ kategorie: 'miete', titel: `${label} ${monatName(monat)}`, text: `${eur(b.betrag)} am ${datumDe(b.datum)} — schon aus dem Kontoauszug übernommen` }); return; }
+      const sollM = soll(y, m);
+      const st = berechneMietStatusFuerMonat(eingaenge, y, m, sollM.soll, dauerauftrag);
+      if (st.status === 'bezahlt' || st.status === 'dauerauftrag') {
+        ergebnis.passt.push({ kategorie: 'miete', titel: `${label} ${monatName(monat)}`, text: `${eur(b.betrag)} am ${datumDe(b.datum)} — in renditly schon als eingegangen erfasst${st.status === 'dauerauftrag' ? ' (Dauerauftrag)' : ''}` });
+        return;
+      }
+      vorschlag({
+        key: `miete|${b.id}`, art: wohnung == null ? 'mieteingang' : 'mieteingangWE', kategorie: 'miete',
+        titel: `${label} ${monatName(monat)} als eingegangen übernehmen?`,
+        text: `${eur(b.betrag)} von ${b.name || 'unbekannt'} am ${datumDe(b.datum)}${st.status === 'teilweise' ? ` · bisher erfasst: ${eur(st.summe)}` : ''}${sollM.soll > 0 && Math.abs(b.betrag - sollM.soll) > 1 ? ` · erwartet: ${eur(sollM.soll)}` : ''}`,
+        buchung: b, daten: { monat, datum: b.datum, betrag: b.betrag, konto: b.id, wohnung },
+      });
+    });
+    // Monate ohne Zahlung
+    monateImAuszug.forEach(([y, m]) => {
+      const key = mk(y, m);
+      if (proMonat[key] || mitte(y, m) > heute) return;
+      if (immo.kaufdatum && new Date(immo.kaufdatum) > mitte(y, m)) return;
+      const sollM = soll(y, m);
+      if (!(sollM.soll > 0)) return;
+      const st = berechneMietStatusFuerMonat(eingaenge, y, m, sollM.soll, dauerauftrag);
+      if (st.status === 'bezahlt') return;
+      ergebnis.hinweise.push({ kategorie: 'miete', titel: `${label} ${monatName(key)}: keine Zahlung im Auszug`, text: st.status === 'dauerauftrag' ? 'In renditly ist ein Dauerauftrag hinterlegt, im Konto ist für diesen Monat aber nichts eingegangen. Bitte prüfen (ggf. im Mieteingänge-Reiter als „nicht bezahlt“ vermerken).' : `Erwartet: ${eur(sollM.soll)}. Vielleicht auf ein anderes Konto gezahlt — oder noch offen.` });
+    });
+    return proMonat;
+  };
+
+  if (typ === 'mehrfamilienhaus') {
+    (immo.wohnungen || []).forEach((w, i) => {
+      const liste = nachKat[`miete:${i}`] || [];
+      if (!liste.length && !w.mieterName) return;
+      mieteVerarbeiten(liste, {
+        eingaenge: w.mietEingaenge || [], dauerauftrag: !!w.dauerauftrag, wohnung: i, label: `Miete ${w.name || `WE ${i + 1}`} ·`,
+        soll: (y, m) => ({ soll: weVermietetImMonat(w, y, m) ? weMieteImMonat(w, y, m) : 0 }),
+      });
+    });
+  } else {
+    const soll = typ === 'mietimmobilie' ? (y, m) => sollMieteArbitrage(immo, y, m) : (y, m) => sollMieteETW(immo, y, m);
+    const istVermietet = typ === 'mietimmobilie' || zahl(immo.kaltmiete) > 0 || (immo.mietAnpassungen || []).some(a => zahl(a.kaltmiete) > 0);
+    const liste = nachKat.miete || [];
+    if (istVermietet || liste.length) {
+      const proMonat = mieteVerarbeiten(liste, { eingaenge: immo.mietEingaenge || [], dauerauftrag: !!immo.dauerauftrag, label: 'Miete', soll });
+      // Miete weicht dauerhaft ab → Anpassung vorschlagen (nur Eigentumswohnung, ein Mieter)
+      if (typ === 'kaufimmobilie') {
+        const reihe = Object.keys(proMonat).sort().map(k => {
+          const [y, m] = k.split('-').map(Number);
+          return { k, summe: r2(proMonat[k].reduce((s, b) => s + b.betrag, 0)), ...soll(y, m) };
+        });
+        for (let i = 0; i + 1 < reihe.length; i++) {
+          const a = reihe[i], b = reihe[i + 1];
+          if (Math.abs(a.summe - a.soll) > 1 && Math.abs(a.summe - b.summe) < 0.5 && Math.abs(b.summe - b.soll) > 1 && (i === 0 || Math.abs(reihe[i - 1].summe - a.summe) > 0.5)) {
+            const kalt = r2(a.summe - a.nk);
+            if (kalt > 0) {
+              vorschlag({
+                key: `mietanp|${a.k}|${kalt}`, art: 'mietanpassung', kategorie: 'miete',
+                titel: `Miete ab ${monatName(a.k)} anpassen?`,
+                text: `Ab ${monatName(a.k)} gehen ${eur(a.summe)} ein, hinterlegt sind ${eur(a.soll)}${a.nk ? ` (inkl. ${eur(a.nk)} NK-Vorauszahlung)` : ''}. Vorschlag: Kaltmiete ${eur(a.kalt)} → ${eur(kalt)} ab 01.${a.k.slice(5, 7)}.${a.k.slice(0, 4)}. Falls sich stattdessen die NK-Vorauszahlung geändert hat: nicht übernehmen und die Vorauszahlung im Mieter-Reiter anpassen.`,
+                alt: a.kalt, neu: kalt, daten: { datum: `${a.k}-01`, kaltmiete: kalt },
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ── Kosten ──
+  const ziele = ZIELE[typ];
+  const bereitsPfad = new Set();
+  Object.entries(ziele).forEach(([kat, ziel]) => {
+    const liste = nachKat[kat] || [];
+    const zielKey = ziel.feld || ziel.pfad.join('.');
+    const label = KATEGORIEN[kat].label;
+    if (!liste.length) {
+      if (bereitsPfad.has(zielKey)) return;
+      const wert = hinterlegt(immo, ziel, heute);
+      if (wert > 0 && ['hausgeld', 'hauptmiete'].includes(kat) && monateImAuszug.length >= 2) {
+        ergebnis.hinweise.push({ kategorie: kat, titel: `${label}: keine Zahlung im Auszug gefunden`, text: `In renditly hinterlegt: ${eur(wert)}/Monat. Läuft die Zahlung über ein anderes Konto? Oder ordne die Buchung unten unter „Weitere Buchungen“ zu.` });
+      }
+      return;
+    }
+    bereitsPfad.add(zielKey);
+    if (ziel.jaehrlich) {
+      if (monateImAuszug.length < 11) {
+        ergebnis.hinweise.push({ kategorie: kat, titel: `${label}: ${liste.length} Zahlung(en) gefunden`, text: `Für einen sicheren Monatswert brauche ich einen Auszug über ein ganzes Jahr (wird oft vierteljährlich oder jährlich gezahlt). Gefunden: ${liste.map(b => `${eur(-b.betrag)} am ${datumDe(b.datum)}`).join(', ')}.` });
+        return;
+      }
+      const letzte = monateImAuszug.slice(-12).map(([y, m]) => mk(y, m));
+      const summe = r2(liste.filter(b => letzte.includes(b.datum.slice(0, 7))).reduce((s, b) => s + Math.abs(b.betrag), 0));
+      const monatlich = r2(summe / 12);
+      const ist = hinterlegt(immo, ziel, heute);
+      if (Math.abs(ist - monatlich) <= Math.max(1, ist * 0.02)) ergebnis.passt.push({ kategorie: kat, titel: label, text: `${eur(summe)} im Jahr = ${eur(monatlich)}/Monat — stimmt mit renditly überein` });
+      else vorschlag({ key: `feld|${zielKey}|${monatlich}`, art: 'feldSetzen', kategorie: kat, buchung: liste[liste.length - 1], titel: `${label} auf ${eur(monatlich)}/Monat setzen?`, text: `Im Auszug: ${eur(summe)} in 12 Monaten (${liste.length} Zahlung${liste.length === 1 ? '' : 'en'}). Hinterlegt: ${eur(ist)}/Monat.`, alt: ist, neu: monatlich, daten: { ziel, wert: monatlich } });
+      return;
+    }
+    const werte = monatswerte(liste, kat);
+    // Abschnitte gleicher Höhe
+    const abschnitte = [];
+    werte.forEach(w => {
+      const letzter = abschnitte[abschnitte.length - 1];
+      if (letzter && Math.abs(letzter.monatlich - w.monatlich) <= 0.5) letzter.monate.push(w);
+      else abschnitte.push({ monatlich: w.monatlich, monate: [w], start: w.monat, luecke: w.luecke });
+    });
+    const rhythmus = (l) => (l === 1 ? '' : l === 3 ? ' (vierteljährlich gezahlt)' : l === 12 ? ' (jährlich gezahlt)' : ` (alle ${l} Monate gezahlt)`);
+    if (!ziel.datiert) {
+      const a = abschnitte[abschnitte.length - 1];
+      const ist = hinterlegt(immo, ziel, heute);
+      if (Math.abs(ist - a.monatlich) <= Math.max(1, ist * 0.02)) ergebnis.passt.push({ kategorie: kat, titel: label, text: `${a.monate.length} Zahlung(en), ${eur(a.monatlich)}/Monat${rhythmus(a.luecke)} — stimmt mit renditly überein` });
+      else vorschlag({ key: `feld|${zielKey}|${a.monatlich}`, art: 'feldSetzen', kategorie: kat, buchung: liste[liste.length - 1], titel: `${label} auf ${eur(a.monatlich)}/Monat setzen?`, text: `Zuletzt ${eur(a.monate[a.monate.length - 1].betrag)} am ${monatName(a.monate[a.monate.length - 1].monat)}${rhythmus(a.luecke)}. Hinterlegt: ${eur(ist)}/Monat. Gilt als aktueller Wert (für diese Position gibt es keinen Verlauf).`, alt: ist, neu: a.monatlich, daten: { ziel, wert: a.monatlich } });
+      return;
+    }
+    abschnitte.forEach(a => {
+      const [y, m] = a.start.split('-').map(Number);
+      const ist = hinterlegt(immo, ziel, mitte(y, m));
+      const anz = a.monate.length;
+      if (Math.abs(ist - a.monatlich) <= Math.max(1, ist * 0.02)) {
+        ergebnis.passt.push({ kategorie: kat, titel: label, text: `${anz} Zahlung${anz === 1 ? '' : 'en'} ab ${monatName(a.start)}: ${eur(a.monatlich)}/Monat${rhythmus(a.luecke)} — stimmt mit renditly überein` });
+        return;
+      }
+      vorschlag({
+        key: `kosten|${zielKey}|${a.start}|${a.monatlich}`, art: 'kostenanpassung', kategorie: kat, buchung: liste.find(b => b.datum.slice(0, 7) === a.start),
+        titel: ist > 0 ? `${label} ab ${monatName(a.start)}: ${eur(ist)} → ${eur(a.monatlich)}?` : `${label} ab ${monatName(a.start)} mit ${eur(a.monatlich)}/Monat eintragen?`,
+        text: `${anz} Zahlung${anz === 1 ? '' : 'en'} an ${liste.find(b => b.datum.slice(0, 7) === a.start)?.name || label}${rhythmus(a.luecke)}. ${ist > 0 ? `In renditly hinterlegt: ${eur(ist)}/Monat.` : 'In renditly ist dafür noch nichts hinterlegt.'} Wird ab dem 01.${a.start.slice(5, 7)}.${a.start.slice(0, 4)} eingetragen — auch rückwirkend, frühere Monate bleiben unverändert.`,
+        alt: ist, neu: a.monatlich, daten: { ziel, datum: `${a.start}-01`, wert: a.monatlich },
+      });
+    });
+  });
+
+  // ── Kreditrate (nur Hinweis — Darlehen werden im Finanzierungs-Reiter gepflegt) ──
+  if (nachKat.kredit?.length) {
+    const proMonat = {};
+    nachKat.kredit.forEach(b => { const k = b.datum.slice(0, 7); proMonat[k] = r2((proMonat[k] || 0) + Math.abs(b.betrag)); });
+    if (!hatDarlehen(immo)) {
+      ergebnis.hinweise.push({ kategorie: 'kredit', titel: 'Kreditraten gefunden, aber kein Darlehen hinterlegt', text: `Z. B. ${Object.entries(proMonat).slice(-1).map(([k, v]) => `${eur(v)} im ${monatName(k)}`)[0]}. Trag das Darlehen im Reiter Finanzierung ein, damit Zinsen in Cashflow und Steuer zählen.` });
+    } else {
+      const abw = [];
+      Object.entries(proMonat).forEach(([k, v]) => {
+        const [y, m] = k.split('-').map(Number);
+        const soll = r2(darlehensVerlauf(immo, mitte(y, m))?.rateHeute || 0);
+        if (Math.abs(soll - v) > 1) abw.push(`${monatName(k)}: ${eur(v)} statt ${eur(soll)}`);
+      });
+      if (abw.length) ergebnis.hinweise.push({ kategorie: 'kredit', titel: 'Kreditrate weicht ab', text: `${abw.slice(0, 4).join(' · ')}${abw.length > 4 ? ` · und ${abw.length - 4} weitere` : ''}. Sondertilgung, neue Zinsbindung oder ein zweites Darlehen? Bitte im Reiter Finanzierung prüfen.` });
+      else ergebnis.passt.push({ kategorie: 'kredit', titel: 'Kreditrate', text: `${Object.keys(proMonat).length} Raten — stimmen mit der hinterlegten Finanzierung überein` });
+    }
+  }
+  return ergebnis;
+}
+
+const datumDe = (s) => `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}`;
+
+// ── Übernehmen (nur die bestätigten Vorschläge) ───────────────────────────────
+export function anwenden(immo, vorschlaege) {
+  let p = { ...immo };
+  if (vorschlaege.some(v => v.art === 'kostenanpassung') && hatJahreswerte(p)) p = { ...p, ...jahreswerteUebernehmen(p) };
+  let n = 0;
+  const neueId = () => Date.now() * 100 + (n++);
+  vorschlaege.forEach(v => {
+    const d = v.daten;
+    if (v.art === 'mieteingang') {
+      p.mietEingaenge = [...(p.mietEingaenge || []), { id: neueId(), datum: d.datum, monat: d.monat, betrag: d.betrag, typ: 'kaltmiete', notiz: 'Aus Kontoauszug', konto: d.konto }];
+    } else if (v.art === 'mieteingangWE') {
+      const ws = [...(p.wohnungen || [])];
+      const w = ws[d.wohnung];
+      if (!w) return;
+      ws[d.wohnung] = { ...w, mietEingaenge: [...(w.mietEingaenge || []), { id: neueId(), datum: d.datum, monat: d.monat, betrag: d.betrag, typ: 'kaltmiete', notiz: 'Aus Kontoauszug', konto: d.konto }] };
+      p.wohnungen = ws;
+    } else if (v.art === 'mietanpassung') {
+      p.mietAnpassungen = setzeMietanpassung(p.mietAnpassungen, { datum: d.datum, kaltmiete: d.kaltmiete, grund: 'Korrektur (Kontoauszug)' });
+    } else if (v.art === 'kostenanpassung') {
+      const feld = d.ziel.feld;
+      const liste = [...(p.mietAnpassungen || [])];
+      const i = liste.findIndex(a => String(a.datum).slice(0, 10) === d.datum && (a.kaltmiete == null || a.kaltmiete === ''));
+      if (i >= 0) liste[i] = { ...liste[i], [feld]: d.wert };
+      else liste.push({ datum: d.datum, [feld]: d.wert });
+      p.mietAnpassungen = liste.sort((a, b) => new Date(a.datum) - new Date(b.datum));
+    } else if (v.art === 'feldSetzen') {
+      if (d.ziel.pfad) {
+        const [obj, key] = d.ziel.pfad;
+        p[obj] = { ...(obj === 'hauskosten' ? hauskostenVon(p) : (p[obj] || {})), [key]: d.wert };
+      } else p[d.ziel.feld] = d.wert;
+    }
+  });
+  return p;
+}
+
+// Entscheidungen/Regeln am Objekt merken (zusatzdaten.kontoAbgleich)
+export function merke(immo, { abgelehnt = [], wieder = [], regel = null, regelWeg = null, importInfo = null } = {}) {
+  const alt = immo.kontoAbgleich || {};
+  const ab = new Set(alt.abgelehnt || []);
+  abgelehnt.forEach(k => ab.add(k));
+  wieder.forEach(k => ab.delete(k));
+  let regeln = [...(alt.regeln || [])];
+  if (regel) regeln = [...regeln.filter(r => r.muster !== regel.muster), regel];
+  if (regelWeg) regeln = regeln.filter(r => r.muster !== regelWeg);
+  const importe = importInfo ? [...(alt.importe || []), importInfo].slice(-20) : (alt.importe || []);
+  return { ...immo, kontoAbgleich: { abgelehnt: [...ab].slice(-500), regeln, importe } };
+}

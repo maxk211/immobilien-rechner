@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import KontoAbgleich, { KontoAbgleichKnopf } from './KontoAbgleich';
 import { useSchliessenMitRueckfrage } from './UngespeichertDialog';
 import FinanzierungsReiter from './FinanzierungsReiter';
 import JetztDran from './JetztDran';
@@ -304,6 +305,16 @@ const MehrfamilienhausDetail = ({
   });
 
   const updateParams = (newParams) => { setParams(newParams); setHasChanges(true); };
+  const [showKonto, setShowKonto] = useState(false);
+  // Kontoabgleich: bestätigte Änderungen sofort speichern (Wohnungen + Objekt, wie handleSave)
+  const speichereKonto = (neu) => {
+    const ws = neu.wohnungen || wohnungen;
+    const agg = mfhMietAggregat(ws);
+    setWohnungen(ws);
+    setParams(p => ({ ...p, ...neu, wohnungen: ws }));
+    onSave({ ...params, ...neu, wohnungen: ws, kaltmiete: agg.kaltmiete, wohnflaeche: ws.reduce((s, w) => s + (Number(w.wohnflaeche) || 0), 0), zimmer: ws.length, ...(hatWeAnpassungen(ws) ? { mietAnpassungen: agg.mietAnpassungen } : {}) });
+    setHasChanges(false);
+  };
   // Abschnitt 3.9 Kauf & Wert: Marktwert = m²-Preis × Gesamtfläche aller Wohnungen
   const [qmPreis, setQmPreis] = useState(() => {
     const fl = (immobilie.wohnungen || []).reduce((s, w) => s + (Number(w.wohnflaeche) || 0), 0);
@@ -675,6 +686,7 @@ const MehrfamilienhausDetail = ({
                 })()}
               </div>
               <div className="flex items-center gap-2 ml-3 shrink-0">
+                {params.aktiv !== false && <KontoAbgleichKnopf onClick={() => setShowKonto(true)} />}
                 <ObjektUeberlaufMenu
                   aktiv={params.aktiv}
                   onAufgeben={(datum) => updateParams({ ...params, aktiv: false, aufgabedatum: datum })}
@@ -2624,6 +2636,9 @@ const MehrfamilienhausDetail = ({
           </div>
         </div>
       )}
+    {showKonto && (
+      <KontoAbgleich immo={{ ...immobilie, ...params, wohnungen }} onUebernehmen={speichereKonto} onClose={() => setShowKonto(false)} />
+    )}
     {ungespeichertDialog}
     </div>
   );

@@ -1,0 +1,187 @@
+// Kontoabgleich: CSV-Formate verschiedener Banken + Vorschläge + Übernehmen
+import { kontoauszugLesen, betragLesen, datumLesen, textAusBytes } from '../src/utils/kontoimport.js';
+import { abgleich, anwenden, merke, mietMonat, kategorienFuer } from '../src/utils/kontoabgleich.js';
+import { cashflowMonat } from '../src/utils/berechnung.js';
+import { getJahresDurchschnittFuerFeld } from '../src/utils/miete.js';
+
+let fehler = 0, ok = 0;
+const pruefe = (bed, name) => { if (bed) { ok++; } else { fehler++; console.log('✗', name); } };
+const gleich = (a, b, name) => pruefe(JSON.stringify(a) === JSON.stringify(b), `${name}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+
+// ── Zahlen/Daten ──
+gleich(betragLesen('-1.234,56'), -1234.56, 'DE Tausender');
+gleich(betragLesen('1,234.56'), 1234.56, 'EN Tausender');
+gleich(betragLesen('-290.00'), -290, 'EN Punkt');
+gleich(betragLesen('290,00-'), -290, 'nachgestelltes Minus');
+gleich(betragLesen('18,36 €'), 18.36, 'Euro-Zeichen');
+gleich(betragLesen('1.500', { deutsch: true }), 1500, 'DE 1.500');
+gleich(datumLesen('03.02.2025'), '2025-02-03', 'Datum DE');
+gleich(datumLesen('03.02.25'), '2025-02-03', 'Datum DE kurz');
+gleich(datumLesen('2025-02-03'), '2025-02-03', 'Datum ISO');
+gleich(datumLesen('2025-02-03 10:11:12'), '2025-02-03', 'Datum Revolut');
+
+// ── Bankformate ──
+const monate = (f) => Array.from({ length: 12 }, (_, i) => f(i + 1));
+const p2 = (n) => String(n).padStart(2, '0');
+
+const n26 = '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"\n'
+  + monate(m => [
+    `2025-${p2(m)}-01,2025-${p2(m)}-01,"Max Mieter",DE11111111111111111111,Credit Transfer,"Miete ${p2(m)}/2025",Hauptkonto,850.00,,,`,
+    `2025-${p2(m)}-02,2025-${p2(m)}-02,"Hausverwaltung Müller GmbH",DE22222222222222222222,Direct Debit,"Hausgeld WE 3",Hauptkonto,${m >= 3 ? '-312.00' : '-290.00'},,,`,
+    `2025-${p2(m)}-05,2025-${p2(m)}-05,"REWE",,Presentment,"",Hauptkonto,-54.20,,,`,
+    `2025-${p2(m)}-10,2025-${p2(m)}-10,"Telekom Deutschland GmbH",,Direct Debit,"Rechnung ${m}",Hauptkonto,-39.95,,,`,
+    ...(m % 3 === 1 ? [`2025-${p2(m)}-15,2025-${p2(m)}-15,"Rundfunk ARD ZDF DRadio",,Direct Debit,"Beitragsnummer 123",Hauptkonto,-55.08,,,`] : []),
+    ...(m % 3 === 2 ? [`2025-${p2(m)}-15,2025-${p2(m)}-15,"Stadtkasse Erfurt",,Direct Debit,"Grundsteuer B",Hauptkonto,-60.00,,,`] : []),
+    `2025-${p2(m)}-30,2025-${p2(m)}-30,"Sparkasse",,Direct Debit,"Darlehen 4711 Rate",Hauptkonto,-820.00,,,`,
+  ].join('\n')).join('\n');
+const r1 = kontoauszugLesen(n26);
+pruefe(!r1.fehler, 'N26 gelesen ' + r1.fehler);
+gleich(r1.bank, 'N26', 'N26 erkannt');
+pruefe(r1.buchungen.length === 68, 'N26 Buchungen ' + r1.buchungen.length);
+
+const sparkasse = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"\n'
+  + '"DE00";"03.02.25";"03.02.25";"GUTSCHR. UEBERWEISUNG";"Miete Februar";"Max Mieter";"DE11111111111111111111";"XXX";"850,00";"EUR";"Umsatz gebucht"\n'
+  + '"DE00";"04.02.25";"04.02.25";"FOLGELASTSCHRIFT";"Hausgeld";"WEG Lindenstr. 5";"DE22";"XXX";"-1.290,00";"EUR";"Umsatz gebucht"\n';
+const r2 = kontoauszugLesen(textAusBytes(new TextEncoder().encode(sparkasse)));
+gleich(r2.bank, 'Sparkasse', 'Sparkasse erkannt');
+gleich(r2.buchungen.map(b => b.betrag), [850, -1290], 'Sparkasse Beträge');
+gleich(r2.buchungen[0].name, 'Max Mieter', 'Sparkasse Name');
+
+const ing = 'Umsatzanzeige;Datei erstellt am: 10.01.2026\n\nIBAN;DE12 3456\nKontoname;Girokonto\n\nBuchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Saldo;Währung;Betrag;Währung\n'
+  + '01.03.2025;01.03.2025;Max Mieter;Gutschrift;Miete 03/2025;5.000,00;EUR;850,00;EUR\n'
+  + '02.03.2025;02.03.2025;Vodafone GmbH;Lastschrift;Kabel Internet;4.150,00;EUR;-34,99;EUR\n';
+const r3 = kontoauszugLesen(ing);
+gleich(r3.bank, 'ING', 'ING erkannt (mit Vorspann)');
+gleich(r3.buchungen.map(b => [b.datum, b.betrag, b.name]), [['2025-03-01', 850, 'Max Mieter'], ['2025-03-02', -34.99, 'Vodafone GmbH']], 'ING Buchungen');
+
+const dkb = '"Girokonto";"DE00"\n""\n"Kontostand vom 31.12.2025:";"1.000 €"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n'
+  + '"01.04.25";"01.04.25";"Gebucht";"Max Mieter";"Ich";"Miete April";"Eingang";"DE11111111111111111111";"850";"";"";""\n'
+  + '"02.04.25";"02.04.25";"Gebucht";"Ich";"ARD ZDF Deutschlandradio Beitragsservice";"Rundfunk 04.2025 - 06.2025";"Ausgang";"DE33";"-55,08";"";"";""\n';
+const r4 = kontoauszugLesen(dkb);
+gleich(r4.bank, 'DKB', 'DKB erkannt');
+gleich(r4.buchungen.map(b => b.name), ['Max Mieter', 'ARD ZDF Deutschlandradio Beitragsservice'], 'DKB Name je Richtung');
+
+const vr = 'Bezeichnung Auftragskonto;IBAN Auftragskonto;BIC Auftragskonto;Bankname Auftragskonto;Buchungstag;Valutadatum;Name Zahlungsbeteiligter;IBAN Zahlungsbeteiligter;BIC (SWIFT-Code) Zahlungsbeteiligter;Buchungstext;Verwendungszweck;Betrag;Waehrung;Saldo nach Buchung;Bemerkung;Kategorie;Steuerrelevant;Glaeubiger ID;Mandatsreferenz\n'
+  + 'Giro;DE99;GENO;VR Bank;05.05.2025;05.05.2025;Max Mieter;DE11111111111111111111;X;Gutschrift;Miete Mai;850,00;EUR;100,00;;;;;\n';
+const r5 = kontoauszugLesen(vr);
+gleich(r5.bank, 'Volks-/Raiffeisenbank', 'VR erkannt');
+gleich(r5.buchungen[0].iban, 'DE11111111111111111111', 'VR richtige IBAN-Spalte');
+
+const comdirect = '"Umsätze Girokonto";"Zeitraum: 365 Tage";\n\n"Buchungstag";"Wertstellung (Valuta)";"Vorgang";"Buchungstext";"Umsatz in EUR";\n'
+  + '"06.06.2025";"06.06.2025";"Lastschrift / Belastung";"Auftraggeber: Stadtwerke Erfurt Buchungstext: Strom Abschlag";"-45,00";\n';
+const r6 = kontoauszugLesen(comdirect);
+gleich(r6.bank, 'comdirect', 'comdirect erkannt');
+gleich(r6.buchungen[0].betrag, -45, 'comdirect Betrag');
+pruefe(/Stadtwerke/.test(r6.buchungen[0].zweck), 'comdirect Text im Zweck');
+
+const db = 'Umsätze Girokonto;Zeitraum: 01.01.2025 - 31.12.2025\n\nBuchungstag;Wert;Umsatzart;Begünstigter / Auftraggeber;Verwendungszweck;IBAN;BIC;Kundenreferenz;Mandatsreferenz ;Gläubiger ID;Fremde Gebühren;Betrag;Abweichender Empfänger;Anzahl der Aufträge;Anzahl der Schecks;Soll;Haben;Währung\n'
+  + '07.07.2025;07.07.2025;SEPA-Lastschrift;Provinzial Versicherung;Wohngebäude;DE44;X;;;;;;;;;-480,00;;EUR\nKontostand;31.12.2025;;;1.000,00;EUR\n';
+const r7 = kontoauszugLesen(db);
+gleich(r7.bank, 'Deutsche Bank', 'Deutsche Bank erkannt');
+gleich(r7.buchungen.map(b => b.betrag), [-480], 'Deutsche Bank Soll-Spalte, Fußzeile ignoriert');
+
+const revolut = 'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\nTRANSFER,Current,2025-08-01 09:00:00,2025-08-01 09:01:00,Miete von Max Mieter,850.00,0.00,EUR,COMPLETED,900.00\n';
+const r8 = kontoauszugLesen(revolut);
+gleich(r8.bank, 'Revolut', 'Revolut erkannt');
+gleich(r8.buchungen[0].betrag, 850, 'Revolut Betrag');
+
+const unbekannt = 'Spalte A;Spalte B;Spalte C\nx;y;z\n';
+pruefe(!!kontoauszugLesen(unbekannt).fehler, 'Unbekanntes Format → Zuordnung von Hand');
+
+// ── Mietmonat ──
+gleich(mietMonat({ datum: '2025-02-27', zweck: '' }), '2025-03', 'Ende Monat → Folgemonat');
+gleich(mietMonat({ datum: '2025-03-02', zweck: 'Miete Februar' }), '2025-02', 'Monat im Zweck');
+gleich(mietMonat({ datum: '2025-03-02', zweck: 'Miete 01/2025' }), '2025-01', 'MM/JJJJ im Zweck');
+gleich(mietMonat({ datum: '2024-12-28', zweck: 'Miete Januar' }), '2025-01', 'Januar im Dezember gezahlt');
+
+// ── Abgleich ETW ──
+const etw = {
+  id: 1, immobilienTyp: 'kaufimmobilie', name: 'ETW Erfurt', kaufdatum: '2020-01-01', kaltmiete: 700, vermietungsmodell: 'kaltmiete_nk', nebenkostenVomMieter: 150,
+  hausgeld: 290, internet: 0, rundfunk: 0, grundsteuerMonat: 25, versicherungMonat: 0,
+  mietAnpassungen: [], mietEingaenge: [{ id: 5, datum: '2025-01-03', monat: '2025-01', betrag: 850, typ: 'kaltmiete' }],
+  finanzierungsphasen: [{ kreditinstitut: 'Sparkasse', betrag: 200000, zinssatz: 3, tilgung: 2, startdatum: '2020-01-01', laufzeitJahre: 10 }],
+  finanzierungsbetrag: 200000, zinssatz: 3, tilgung: 2,
+};
+const heute = new Date(2026, 0, 10);
+const e = abgleich(etw, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+const arten = (art) => e.vorschlaege.filter(v => v.art === art);
+gleich(arten('mieteingang').length, 11, 'Miete: 11 Vorschläge (Januar schon erfasst)');
+pruefe(e.passt.some(p => /Januar 2025/.test(p.titel)), 'Januar als passt');
+const hg = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'hausgeld');
+gleich(hg.map(v => [v.daten.datum, v.daten.wert]), [['2025-03-01', 312]], 'Hausgeld ab März 312 (Jan/Feb passen)');
+const inet = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'internet');
+gleich(inet.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 39.95]], 'Internet fehlt → ab Januar 39,95');
+const gez = arten('kostenanpassung').filter(v => v.daten.ziel.feld === 'rundfunk');
+gleich(gez.map(v => v.daten.wert), [18.36], 'GEZ vierteljährlich → 18,36/Monat');
+const gs = arten('feldSetzen').filter(v => v.daten.ziel.feld === 'grundsteuerMonat');
+gleich(gs.map(v => v.daten.wert), [20], 'Grundsteuer 240/Jahr → 20/Monat');
+pruefe(e.hinweise.some(h => h.kategorie === 'kredit') || e.passt.some(p => p.kategorie === 'kredit'), 'Kreditrate geprüft');
+pruefe(e.unzugeordnet.some(b => b.name === 'REWE'), 'REWE unzugeordnet');
+pruefe(!e.vorschlaege.some(v => v.art === 'mietanpassung'), 'Keine Mietanpassung, wenn Miete stimmt');
+
+// Übernehmen: nur bestätigte
+const gewaehlt = [...arten('mieteingang').slice(0, 2), ...hg, ...gez, ...gs];
+const neu = anwenden(etw, gewaehlt);
+gleich(neu.mietEingaenge.length, 3, 'Zwei Mieteingänge übernommen');
+pruefe(neu.mietEingaenge.every((x, i) => i === 0 || x.konto), 'konto-ID gesetzt');
+gleich(neu.grundsteuerMonat, 20, 'Grundsteuer gesetzt');
+gleich(neu.internet, 0, 'Internet nicht übernommen → unverändert');
+gleich(getJahresDurchschnittFuerFeld(neu, 2025, 'hausgeld'), (290 * 2 + 312 * 10) / 12, 'Hausgeld-Jahresschnitt rückwirkend richtig');
+gleich(getJahresDurchschnittFuerFeld(neu, 2024, 'hausgeld'), 290, 'Vorjahr unverändert');
+pruefe(Number.isFinite(cashflowMonat(neu, new Date(2025, 5, 15)).nach), 'Cashflow rechnet');
+
+// Zweiter Abgleich: übernommene sind „passt“, nichts doppelt
+const e2 = abgleich(neu, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+gleich(e2.vorschlaege.filter(v => v.art === 'mieteingang').length, 9, 'Nach Übernahme: 9 offen');
+pruefe(!e2.vorschlaege.some(v => v.daten?.ziel?.feld === 'hausgeld'), 'Hausgeld jetzt passend');
+pruefe(!e2.vorschlaege.some(v => v.daten?.ziel?.feld === 'rundfunk'), 'GEZ jetzt passend');
+
+// Ablehnen merken
+const abgel = merke(neu, { abgelehnt: [inet[0].key] });
+const e3 = abgleich(abgel, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+pruefe(!e3.vorschlaege.some(v => v.key === inet[0].key) && e3.abgelehnt.some(v => v.key === inet[0].key), 'Abgelehnt bleibt abgelehnt');
+
+// Regel: REWE von Hand → ignorieren, Telekom → ignorieren (eigener Anschluss)
+const mitRegel = merke(etw, { regel: { muster: 'telekom deutschland gmbh', kategorie: 'ignorieren' } });
+const e4 = abgleich(mitRegel, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+pruefe(!e4.vorschlaege.some(v => v.daten?.ziel?.feld === 'internet'), 'Regel ignorieren wirkt');
+
+// Miete dauerhaft anders → Vorschlag Mietanpassung
+const etwAlt = { ...etw, kaltmiete: 650, mietEingaenge: [] };
+const e5 = abgleich(etwAlt, r1.buchungen, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+const ma = e5.vorschlaege.filter(v => v.art === 'mietanpassung');
+gleich(ma.map(v => [v.daten.datum, v.daten.kaltmiete]), [['2025-01-01', 700]], 'Mietanpassung 650 → 700 vorgeschlagen');
+
+// Monate ohne Zahlung → Hinweis
+const ohneMaerz = r1.buchungen.filter(b => !(b.name === 'Max Mieter' && b.datum.startsWith('2025-03')));
+const e6 = abgleich(etw, ohneMaerz, { mieter: [{ name: 'Max Mieter' }], jahr: 2025, heute });
+pruefe(e6.hinweise.some(h => /März 2025/.test(h.titel)), 'Fehlende März-Miete gemeldet');
+
+// ── MFH ──
+const mfh = {
+  id: 2, immobilienTyp: 'mehrfamilienhaus', kaufdatum: '2019-01-01',
+  wohnungen: [{ name: 'WE 1', kaltmiete: 850, mieterName: 'Max Mieter', mietEingaenge: [] }, { name: 'WE 2', kaltmiete: 600, mieterName: 'Erika Muster', mietEingaenge: [] }],
+  hauskosten: { hausverwaltung: 100, instandhaltung: 0, grundsteuer: 0, versicherung: 0, strom: 0, internet: 0, sonstige: 0 },
+};
+const e7 = abgleich(mfh, r1.buchungen, { jahr: 2025, heute });
+pruefe(e7.vorschlaege.filter(v => v.art === 'mieteingangWE' && v.daten.wohnung === 0).length === 12, 'MFH: Miete WE 1 zugeordnet');
+pruefe(e7.hinweise.some(h => /WE 2/.test(h.titel)), 'MFH: WE 2 ohne Zahlung gemeldet');
+const mfhNeu = anwenden(mfh, e7.vorschlaege.filter(v => v.art === 'mieteingangWE').slice(0, 1).concat(e7.vorschlaege.filter(v => v.art === 'feldSetzen')));
+gleich(mfhNeu.wohnungen[0].mietEingaenge.length, 1, 'MFH: Mieteingang an der Wohnung');
+pruefe(kategorienFuer(mfh).some(([k]) => k === 'miete:1'), 'MFH: Zuordnung je Wohnung wählbar');
+
+// ── Arbitrage ──
+const arb = { id: 3, immobilienTyp: 'mietimmobilie', eigeneWarmmiete: 1100, untermieteProZimmer: 500, anzahlZimmerVermietet: 3, arbitrageInternet: 30, mietAnpassungen: [], mietEingaenge: [] };
+const arbBuch = kontoauszugLesen('Buchungstag;Empfänger;Verwendungszweck;Betrag\n' + monate(m => `01.${p2(m)}.2025;Vermieter Schulz;Miete Wohnung;-1.150,00\n02.${p2(m)}.2025;Vodafone;Internet;-30,00`).join('\n')).buchungen;
+const e8 = abgleich(arb, arbBuch, { jahr: 2025, heute });
+const hm = e8.vorschlaege.filter(v => v.daten?.ziel?.feld === 'eigeneWarmmiete');
+gleich(hm.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 1150]], 'Arbitrage: Warmmiete an Vermieter 1100 → 1150');
+pruefe(e8.passt.some(p => /Internet/.test(p.titel)), 'Arbitrage: Internet passt');
+const arbNeu = anwenden(arb, hm);
+pruefe(arbNeu.mietAnpassungen.some(a => a.eigeneWarmmiete === 1150), 'Arbitrage: Anpassung eingetragen');
+
+// Leere Datei / anderes Jahr
+gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');
+
+console.log(fehler ? `Kontoabgleich: ${fehler} Fehler, ${ok} ok` : `Kontoabgleich: alle ${ok} Prüfungen grün`);
+process.exit(fehler ? 1 : 0);

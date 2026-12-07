@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import KontoAbgleich, { KontoAbgleichKnopf } from './KontoAbgleich';
 import { useSchliessenMitRueckfrage } from './UngespeichertDialog';
 import KostenZahler from './KostenZahler';
 import JetztDran from './JetztDran';
@@ -228,7 +229,8 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
   const handleSave = () => {
     onSave({ ...immobilie, ...params });
     setHasChanges(false);
-  };  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
+  };
+  const [showKonto, setShowKonto] = useState(false);  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
   const { schliessen, dialog: ungespeichertDialog } = useSchliessenMitRueckfrage({ hatAenderungen: hasChanges, onSpeichern: handleSave, onSchliessen: onClose });
 
 
@@ -306,6 +308,7 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                 })()}
               </div>
               <div className="flex items-center gap-2 ml-4 shrink-0">
+                {params.aktiv !== false && <KontoAbgleichKnopf onClick={() => setShowKonto(true)} />}
                 <ObjektUeberlaufMenu
                   aktiv={params.aktiv}
                   onAufgeben={(datum) => updateParams({ aktiv: false, aufgabedatum: datum })}
@@ -936,6 +939,13 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
           )}
         </div>
       </div>
+    {showKonto && (
+      <KontoAbgleich
+        immo={{ ...immobilie, ...params }}
+        mieter={(mieterListe || []).filter(m => m.immobilie_id === immobilie.id).map(m => ({ name: m.name, iban: m.iban }))}
+        onUebernehmen={(neu) => { setParams(prev => ({ ...prev, ...neu })); onSave({ ...immobilie, ...params, ...neu }); setHasChanges(false); }}
+        onClose={() => setShowKonto(false)} />
+    )}
     {ungespeichertDialog}
     </div>
   );

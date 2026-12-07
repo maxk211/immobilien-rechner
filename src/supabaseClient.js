@@ -58,6 +58,8 @@ const ZUSATZ_KEYS = [
   'weitereDarlehen',
   // Mehrfamilienhaus: Kosten fürs ganze Haus + Verteilschlüssel auf die Wohnungen
   'hauskosten', 'hauskostenVerteilung',
+  // Kontoabgleich: gemerkte Zuordnungen, abgelehnte Vorschläge, Import-Protokoll
+  'kontoAbgleich',
 ];
 
 // Immobilie speichern (neu oder update)

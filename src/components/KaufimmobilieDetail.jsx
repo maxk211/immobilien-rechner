@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
+import KontoAbgleich, { KontoAbgleichKnopf } from './KontoAbgleich';
 import { useSchliessenMitRueckfrage } from './UngespeichertDialog';
 import { TabErrorBoundary } from './ErrorBoundary';
 import { formatCurrency } from '../utils/format.js';
@@ -403,6 +404,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     setParams(newParams);
     setHasChanges(true);
   };
+  const [showKonto, setShowKonto] = useState(false);
   // Mietanpassung speichern + letzte Mieterhöhung beim aktiven Mieter nachziehen (Tabelle und „Was wäre, wenn?“)
   // Mietverlauf: EINE Liste am Objekt. Speichert sofort und zieht den Spiegel am aktiven Mieter
   // (aktuelle Kaltmiete, letzte Mieterhöhung) nach — dort wird nie separat etwas gepflegt.
@@ -596,6 +598,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                 })()}
               </div>
               <div className="flex items-center gap-2 ml-4 shrink-0">
+                {params.aktiv !== false && <KontoAbgleichKnopf onClick={() => setShowKonto(true)} />}
                 {params.aktiv === false ? (<>
                   <button onClick={() => { updateParams({...params, aktiv: true, aufgabedatum: ''}); }}
                     className="px-3 py-1.5 bg-white text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-50 transition-colors flex items-center gap-1">
@@ -2430,6 +2433,13 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
           </TabErrorBoundary>
         </div>
       </div>
+    {showKonto && (
+      <KontoAbgleich
+        immo={{ ...immobilie, ...params }}
+        mieter={mieterListe.filter(m => m.immobilie_id === immobilie.id).map(m => ({ name: m.name, iban: m.iban }))}
+        onUebernehmen={(neu) => { const { id, user_id, ...rest } = neu; speichereSofort({ ...params, ...rest }); setHasChanges(false); }}
+        onClose={() => setShowKonto(false)} />
+    )}
     {ungespeichertDialog}
     </div>
   );
