@@ -31,6 +31,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
         ['── KAUFIMMOBILIEN ──'],
         [KS.warmmiete ? 'Mieteinnahmen (Kaltmiete bzw. inkl. Nebenkosten bei Pauschalmiete)' : 'Mieteinnahmen (Kaltmiete)', KS.miete, 'Summe aller Kaufimmobilien'],
         ['Umlagen (NK-Vorauszahlungen)', KS.umlagen, 'Einnahme — Hausgeld steht in den Werbungskosten'],
+        ...(KS.rueckzahlungen || KS.kosten.nachforderung ? [['Rückzahlungen der Mieter (Nachforderungen)', KS.rueckzahlungen, 'tatsächlich eingegangen']] : []),
         ['  Schuldzinsen', neg(KS.kosten.schuldzinsen), ''],
         ['  Grundsteuer', neg(KS.kosten.grundsteuer), kauf.some(z => z.nichtErfasst.includes('grundsteuer')) ? `nicht erfasst bei: ${kauf.filter(z => z.nichtErfasst.includes('grundsteuer')).map(z => z.name).join(', ')}` : ''],
         ['  Versicherungen', neg(KS.kosten.versicherung), kauf.some(z => z.nichtErfasst.includes('versicherung')) ? `nicht erfasst bei: ${kauf.filter(z => z.nichtErfasst.includes('versicherung')).map(z => z.name).join(', ')}` : ''],
@@ -43,6 +44,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
         ['  Weitere Kosten', neg(KS.kosten.weitere), 'eigene Positionen, Kontoführung'],
         ['  Fahrtkosten', neg(KS.kosten.fahrtkosten), 'Km-Pauschale'],
         ['  Erhaltungsaufwand', neg(KS.kosten.erhaltung), 'Reparaturen + Sonderumlagen (Jahr der Verwendung)'],
+        ...(KS.kosten.nachforderung ? [['  Nachforderungen (z. B. Strom-Nachzahlung)', neg(KS.kosten.nachforderung), 'im Jahr an den Anbieter gezahlt']] : []),
         ['Werbungskosten gesamt', neg(KS.summeKosten), ''],
         ['Ergebnis Kaufimmobilien', KS.ergebnis, ''],
         [],
@@ -51,11 +53,12 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
     if (arbitrage.length) {
       ue.push(
         ['── MIETIMMOBILIEN (ARBITRAGE) ──'],
-        ['Einnahmen Untervermietung', AS.einnahmen, ''],
+        ['Einnahmen Untervermietung', AS.einnahmen, AS.rueckzahlungen ? `inkl. ${AS.rueckzahlungen.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € Rückzahlungen der Mieter (Nachforderungen)` : ''],
         ['  Miete an Vermieter', neg(AS.kosten.miete), ''],
         ['  Strom', neg(AS.kosten.strom), ''],
         ['  Internet', neg(AS.kosten.internet), ''],
         ['  Rundfunkbeitrag', neg(AS.kosten.rundfunk), ''],
+        ...(AS.kosten.nachforderung ? [['  Nachforderungen (z. B. Strom-Nachzahlung)', neg(AS.kosten.nachforderung), 'im Jahr an den Anbieter gezahlt']] : []),
         ['  Weitere Kosten', neg(AS.kosten.weitere), arbitrage.some(z => z.nichtErfasst.includes('weitere')) ? `nicht erfasst bei: ${arbitrage.filter(z => z.nichtErfasst.includes('weitere')).map(z => z.name).join(', ')}` : ''],
         ['Ausgaben gesamt', neg(AS.summeKosten), ''],
         ['Ergebnis Arbitrage', AS.ergebnis, ''],
@@ -69,19 +72,19 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
     // ── Kaufimmobilien ──
     if (kauf.length) {
       const ne = (z, f, wert) => (z.nichtErfasst.includes(f) ? 'nicht erfasst' : wert);
-      const rows = [['Immobilie', 'Adresse', 'Zeitraum', 'Monate', 'Mietmodell', 'Mieteinnahmen', 'Umlagen', 'Einnahmen gesamt',
-        'Schuldzinsen', 'Grundsteuer', 'Versicherung', 'Verwaltung', 'Hausgeld (abziehbar)', 'Strom', 'Internet', 'Heizung', 'Rundfunk', 'Weitere', 'Fahrtkosten', 'Erhaltungsaufwand',
+      const rows = [['Immobilie', 'Adresse', 'Zeitraum', 'Monate', 'Mietmodell', 'Mieteinnahmen', 'Umlagen', 'Rückzahlungen Mieter', 'Einnahmen gesamt',
+        'Schuldzinsen', 'Grundsteuer', 'Versicherung', 'Verwaltung', 'Hausgeld (abziehbar)', 'Strom', 'Internet', 'Heizung', 'Rundfunk', 'Weitere', 'Fahrtkosten', 'Erhaltungsaufwand', 'Nachforderungen',
         'Werbungskosten gesamt', 'Ergebnis', 'Laut Mieteingängen (Ist)', 'Hinweise']];
       kauf.forEach(z => rows.push([z.name, z.adresse, z.zeitraum, { v: z.monate, t: 'n', keinEuro: true },
         z.mietmodell === 'warmmiete' ? 'Pauschalmiete (inkl. NK)' : z.mietmodell === 'kaltmiete_nk' ? 'Kaltmiete + NK' : 'Kaltmiete',
-        z.miete, z.umlagen, z.einnahmen, z.kosten.schuldzinsen, ne(z, 'grundsteuer', z.kosten.grundsteuer), ne(z, 'versicherung', z.kosten.versicherung), z.kosten.verwaltung, z.kosten.hausgeld,
-        z.kosten.strom, z.kosten.internet, z.kosten.heizung, z.kosten.rundfunk, z.kosten.weitere, z.kosten.fahrtkosten, z.kosten.erhaltung,
+        z.miete, z.umlagen, z.rueckzahlungen, z.einnahmen, z.kosten.schuldzinsen, ne(z, 'grundsteuer', z.kosten.grundsteuer), ne(z, 'versicherung', z.kosten.versicherung), z.kosten.verwaltung, z.kosten.hausgeld,
+        z.kosten.strom, z.kosten.internet, z.kosten.heizung, z.kosten.rundfunk, z.kosten.weitere, z.kosten.fahrtkosten, z.kosten.erhaltung, z.kosten.nachforderung,
         z.summeKosten, z.ergebnis, z.ist ?? '', z.hinweise.join(' · ')]));
-      rows.push(['Summe', '', '', '', '', KS.miete, KS.umlagen, KS.einnahmen, KS.kosten.schuldzinsen, KS.kosten.grundsteuer, KS.kosten.versicherung, KS.kosten.verwaltung, KS.kosten.hausgeld,
-        KS.kosten.strom, KS.kosten.internet, KS.kosten.heizung, KS.kosten.rundfunk, KS.kosten.weitere, KS.kosten.fahrtkosten, KS.kosten.erhaltung, KS.summeKosten, KS.ergebnis, '', '']);
+      rows.push(['Summe', '', '', '', '', KS.miete, KS.umlagen, KS.rueckzahlungen, KS.einnahmen, KS.kosten.schuldzinsen, KS.kosten.grundsteuer, KS.kosten.versicherung, KS.kosten.verwaltung, KS.kosten.hausgeld,
+        KS.kosten.strom, KS.kosten.internet, KS.kosten.heizung, KS.kosten.rundfunk, KS.kosten.weitere, KS.kosten.fahrtkosten, KS.kosten.erhaltung, KS.kosten.nachforderung, KS.summeKosten, KS.ergebnis, '', '']);
       // Monate als Zahl ohne €-Format
       const aoa = rows.map(r => r.map(c => (c && typeof c === 'object' ? c.v : c)));
-      const ws = blatt(aoa, [22, 28, 16, 8, 20, ...Array(17).fill(14), 16, 60]);
+      const ws = blatt(aoa, [22, 28, 16, 8, 20, ...Array(19).fill(14), 16, 60]);
       for (let r = 1; r < aoa.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 3 })]; if (c && c.t === 'n') c.z = '0'; }
       XLSX.utils.book_append_sheet(wb, ws, 'Kaufimmobilien');
     }
@@ -89,10 +92,10 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
     // ── Mietimmobilien ──
     if (arbitrage.length) {
       const ne = (z, f, wert) => (z.nichtErfasst.includes(f) ? 'nicht erfasst' : wert);
-      const rows = [['Immobilie', 'Adresse', 'Zeitraum', 'Monate', 'Untervermietung', 'Einnahmen', 'Miete an Vermieter', 'Strom', 'Internet', 'Rundfunk', 'Weitere Kosten', 'Ausgaben gesamt', 'Ergebnis', 'Laut Mieteingängen (Ist)', 'Hinweise']];
-      arbitrage.forEach(z => rows.push([z.name, z.adresse, z.zeitraum, z.monate, z.untermieteText, z.einnahmen, z.kosten.miete, ne(z, 'strom', z.kosten.strom), ne(z, 'internet', z.kosten.internet), z.kosten.rundfunk, ne(z, 'weitere', z.kosten.weitere), z.summeKosten, z.ergebnis, z.ist ?? '', z.hinweise.join(' · ')]));
-      rows.push(['Summe', '', '', '', '', AS.einnahmen, AS.kosten.miete, AS.kosten.strom, AS.kosten.internet, AS.kosten.rundfunk, AS.kosten.weitere, AS.summeKosten, AS.ergebnis, '', '']);
-      const ws = blatt(rows, [22, 28, 16, 8, 22, 14, 16, 12, 12, 12, 14, 14, 14, 16, 70]);
+      const rows = [['Immobilie', 'Adresse', 'Zeitraum', 'Monate', 'Untervermietung', 'Einnahmen', 'Miete an Vermieter', 'Strom', 'Internet', 'Rundfunk', 'Weitere Kosten', 'Nachforderungen', 'Ausgaben gesamt', 'Ergebnis', 'Laut Mieteingängen (Ist)', 'Hinweise']];
+      arbitrage.forEach(z => rows.push([z.name, z.adresse, z.zeitraum, z.monate, z.untermieteText, z.einnahmen, z.kosten.miete, ne(z, 'strom', z.kosten.strom), ne(z, 'internet', z.kosten.internet), z.kosten.rundfunk, ne(z, 'weitere', z.kosten.weitere), z.kosten.nachforderung, z.summeKosten, z.ergebnis, z.ist ?? '', z.hinweise.join(' · ')]));
+      rows.push(['Summe', '', '', '', '', AS.einnahmen, AS.kosten.miete, AS.kosten.strom, AS.kosten.internet, AS.kosten.rundfunk, AS.kosten.weitere, AS.kosten.nachforderung, AS.summeKosten, AS.ergebnis, '', '']);
+      const ws = blatt(rows, [22, 28, 16, 8, 22, 14, 16, 12, 12, 12, 14, 14, 14, 14, 16, 70]);
       for (let r = 1; r < rows.length; r++) { const c = ws[XLSX.utils.encode_cell({ r, c: 3 })]; if (c && c.t === 'n') c.z = '0'; }
       XLSX.utils.book_append_sheet(wb, ws, 'Mietimmobilien');
     }
@@ -155,7 +158,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
         didParseCell: (d) => { if (d.section === 'body' && d.row.index === kauf.length) d.cell.styles.fontStyle = 'bold'; },
       });
       pdf.setFontSize(7);
-      pdf.text('* Grundsteuer, Versicherung, Verwaltung, Hausgeld, Strom, Internet, Heizung, Rundfunk, weitere Kosten, Fahrtkosten, Erhaltungsaufwand', 14, pdf.lastAutoTable.finalY + 5);
+      pdf.text('* Grundsteuer, Versicherung, Verwaltung, Hausgeld, Strom, Internet, Heizung, Rundfunk, weitere Kosten, Fahrtkosten, Erhaltungsaufwand, Nachforderungen', 14, pdf.lastAutoTable.finalY + 5);
     }
     if (arbitrage.length) {
       let y = pdf.lastAutoTable ? pdf.lastAutoTable.finalY + 16 : 25;

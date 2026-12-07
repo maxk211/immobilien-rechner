@@ -12,6 +12,7 @@ import { mietZeilen } from './mietverlauf.js';
 import { weMieteImMonat, weVermietetImMonat, mfhAlsKostenObjekt } from './mfh.js';
 import { berechneJahresZinsenFuerSteuer } from './berechnung.js';
 import { hausgeldSteuerJahr, erhaltungsaufwandJahr } from './sonderumlage.js';
+import { nachforderungSteuerJahr } from './nachforderung.js';
 
 const r2 = (x) => Math.round((Number.isFinite(x) ? x : 0) * 100) / 100;
 const mitte = (y, m) => new Date(y, m, 15, 12); // m: 0–11
@@ -79,6 +80,7 @@ export function kaufZeile(roh, jahr) {
   const ichZahle = (feld) => (m) => (zahltIchAm(immo, feld, mitte(jahr, m)) ? 1 : 0);
 
   const miete = summeMonate(m => mieteImMonat(roh, jahr, m));
+  const nfK = nachforderungSteuerJahr(roh, jahr);
   const umlagen = !istMFH && modell === 'kaltmiete_nk' ? summeMonate(m => wertImMonat(immo, 'nebenkostenVomMieter', jahr, m)) : 0;
   const k = {
     schuldzinsen: zahl(berechneJahresZinsenFuerSteuer(immo, jahr)),
@@ -93,6 +95,8 @@ export function kaufZeile(roh, jahr) {
     weitere: summeMonate(m => wertImMonat(immo, 'nebenkosten', jahr, m) * ichZahle('nebenkosten')(m)) + (istMFH ? 0 : zahl(immo.kontofuehrung) * monate.length),
     fahrtkosten: zahl(immo.fahrtenProMonat) * monate.length * zahl(immo.entfernungKm) * 2 * (zahl(immo.kmPauschale) || 0.30),
     erhaltung: zahl(erhaltungsaufwandJahr(immo, jahr)),
+    // Nachforderungen (z. B. Strom-Nachzahlung): was im Jahr an den Anbieter gezahlt wurde (Ist)
+    nachforderung: zahl(nfK.ausgabe),
   };
   if (!istMFH) {
     const hausgeldJahr = summeMonate(m => wertImMonat(immo, 'hausgeld', jahr, m));
@@ -105,14 +109,16 @@ export function kaufZeile(roh, jahr) {
   nichtErfasst.forEach(f => hinweise.push(`${f === 'grundsteuer' ? 'Grundsteuer' : 'Versicherung'} nicht erfasst`));
   if (monate.length && !(miete > 0) && !/leer|selbst|eigen/.test(String(immo.mietstatus || ''))) hinweise.push('Keine Miete hinterlegt');
   const ist = istEingaenge(roh, jahr);
+  const rueckzahlungen = r2(zahl(nfK.einnahmen));
   const soll = r2(miete + umlagen);
+  (nfK.ausfaelle || []).forEach(a => hinweise.push(`Nachforderung „${a.titel}“: ${a.name} zahlt ${a.betrag.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € nicht mehr (Ausfall)`));
   if (ist != null && Math.abs(ist - soll) > Math.max(1, soll * 0.01)) hinweise.push(`Laut Mieteingängen eingegangen: ${ist.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (Soll ${soll.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €)`);
   const summeKosten = r2(Object.values(k).reduce((a, b) => a + b, 0));
   return {
     typ: 'kauf', name: immo.name || 'Unbenannt', adresse: adresseText(roh), monate: monate.length, zeitraum: zeitraumText(monate, jahr),
     mietmodell: modell, mieteLabel: modell === 'warmmiete' ? 'Mieteinnahmen inkl. Nebenkosten (Pauschalmiete)' : 'Kaltmiete',
-    miete: r2(miete), umlagen: r2(umlagen), einnahmen: soll, ist,
-    kosten: k, summeKosten, ergebnis: r2(soll - summeKosten), nichtErfasst, hinweise,
+    miete: r2(miete), umlagen: r2(umlagen), rueckzahlungen, einnahmen: r2(soll + rueckzahlungen), ist,
+    kosten: k, summeKosten, ergebnis: r2(soll + rueckzahlungen - summeKosten), nichtErfasst, hinweise,
   };
 }
 
@@ -125,7 +131,9 @@ export function arbitrageZeile(immo, jahr) {
   const ich = (feld, m) => (zahltIchAm(immo, feld, mitte(jahr, m)) ? 1 : 0);
   const zimmer = zahl(immo.anzahlZimmerVermietet);
   const proMonat = monate.map(m => ({ monat: mm(jahr, m), einnahmen: r2(zimmer * wertImMonat(immo, 'untermieteProZimmer', jahr, m)), miete: r2(wertImMonat(immo, 'eigeneWarmmiete', jahr, m)) }));
-  const einnahmen = r2(proMonat.reduce((s, x) => s + x.einnahmen, 0));
+  const nfA = nachforderungSteuerJahr(immo, jahr);
+  const rueckzahlungen = r2(zahl(nfA.einnahmen));
+  const einnahmen = r2(proMonat.reduce((s, x) => s + x.einnahmen, 0) + rueckzahlungen);
   const k = {
     miete: r2(proMonat.reduce((s, x) => s + x.miete, 0)),
     strom: summe(m => zahl(immo.arbitrageStrom) * ich('arbitrageStrom', m)),
@@ -133,7 +141,9 @@ export function arbitrageZeile(immo, jahr) {
     // gleiche Regel wie der Cashflow: leer = Standard 18,36 €
     rundfunk: summe(m => (leer(immo.arbitrageGEZ) ? 18.36 : zahl(immo.arbitrageGEZ)) * ich('arbitrageGEZ', m)),
     weitere: summe(m => zahl(immo.arbitrageSonstige) * ich('arbitrageSonstige', m) + zahl(immo.arbitrageHeizung) * ich('arbitrageHeizung', m)),
+    nachforderung: r2(zahl(nfA.ausgabe)),
   };
+  (nfA.ausfaelle || []).forEach(a => hinweise.push(`Nachforderung „${a.titel}“: ${a.name} zahlt ${a.betrag.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € nicht mehr (Ausfall)`));
   const gez = leer(immo.arbitrageGEZ) ? 18.36 : zahl(immo.arbitrageGEZ);
   if (gez > 0 && gez < 5) hinweise.push(`Rundfunkbeitrag ${gez.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €/Monat unplausibel — üblich sind 18,36 €/Monat (bitte im Objekt korrigieren)`);
   const nichtErfasst = [];
@@ -145,12 +155,12 @@ export function arbitrageZeile(immo, jahr) {
   if (werte.size > 1) hinweise.push(`Einnahmen je Monat: ${proMonat.map(x => `${x.monat}: ${x.einnahmen.toLocaleString('de-DE')} €`).join(' · ')}`);
   if (monate.length && !(einnahmen > 0)) hinweise.push('Keine Untervermietung hinterlegt');
   const ist = istEingaenge(immo, jahr);
-  if (ist != null && Math.abs(ist - einnahmen) > Math.max(1, einnahmen * 0.01)) hinweise.push(`Laut Mieteingängen eingegangen: ${ist.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (Soll ${einnahmen.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €)`);
+  if (ist != null && Math.abs(ist - (einnahmen - rueckzahlungen)) > Math.max(1, einnahmen * 0.01)) hinweise.push(`Laut Mieteingängen eingegangen: ${ist.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (Soll ${(einnahmen - rueckzahlungen).toLocaleString('de-DE', { minimumFractionDigits: 2 })} €)`);
   const summeKosten = r2(Object.values(k).reduce((a, b) => a + b, 0));
   return {
     typ: 'arbitrage', name: immo.name || 'Unbenannt', adresse: adresseText(immo), monate: monate.length, zeitraum: zeitraumText(monate, jahr),
     zimmer, untermieteText: [...new Set(monate.map(m => wertImMonat(immo, 'untermieteProZimmer', jahr, m)))].map(x => `${zimmer} × ${x.toLocaleString('de-DE')} €`).join(' → '),
-    einnahmen, ist, kosten: k, summeKosten, ergebnis: r2(einnahmen - summeKosten), nichtErfasst, proMonat, hinweise,
+    einnahmen, rueckzahlungen, ist, kosten: k, summeKosten, ergebnis: r2(einnahmen - summeKosten), nichtErfasst, proMonat, hinweise,
   };
 }
 
@@ -162,14 +172,14 @@ export function steuerJahresDaten(portfolio, jahr) {
   const summe = (liste, fn) => r2(liste.reduce((s, z) => s + fn(z), 0));
   const kostenSumme = (liste, key) => summe(liste, z => z.kosten[key] || 0);
   const kaufSummen = {
-    miete: summe(kauf, z => z.miete), umlagen: summe(kauf, z => z.umlagen), einnahmen: summe(kauf, z => z.einnahmen),
-    kosten: Object.fromEntries(['schuldzinsen', 'grundsteuer', 'versicherung', 'verwaltung', 'hausgeld', 'strom', 'internet', 'heizung', 'rundfunk', 'weitere', 'fahrtkosten', 'erhaltung'].map(k => [k, kostenSumme(kauf, k)])),
+    miete: summe(kauf, z => z.miete), umlagen: summe(kauf, z => z.umlagen), rueckzahlungen: summe(kauf, z => z.rueckzahlungen), einnahmen: summe(kauf, z => z.einnahmen),
+    kosten: Object.fromEntries(['schuldzinsen', 'grundsteuer', 'versicherung', 'verwaltung', 'hausgeld', 'strom', 'internet', 'heizung', 'rundfunk', 'weitere', 'fahrtkosten', 'erhaltung', 'nachforderung'].map(k => [k, kostenSumme(kauf, k)])),
     summeKosten: summe(kauf, z => z.summeKosten), ergebnis: summe(kauf, z => z.ergebnis),
     warmmiete: kauf.some(z => z.mietmodell === 'warmmiete'),
   };
   const arbSummen = {
-    einnahmen: summe(arbitrage, z => z.einnahmen),
-    kosten: Object.fromEntries(['miete', 'strom', 'internet', 'rundfunk', 'weitere'].map(k => [k, kostenSumme(arbitrage, k)])),
+    einnahmen: summe(arbitrage, z => z.einnahmen), rueckzahlungen: summe(arbitrage, z => z.rueckzahlungen),
+    kosten: Object.fromEntries(['miete', 'strom', 'internet', 'rundfunk', 'weitere', 'nachforderung'].map(k => [k, kostenSumme(arbitrage, k)])),
     summeKosten: summe(arbitrage, z => z.summeKosten), ergebnis: summe(arbitrage, z => z.ergebnis),
   };
   // Adressen: gleiche Straße mit verschiedenen PLZ

@@ -77,6 +77,15 @@ pruefe(Number.isFinite(zm.ergebnis) && zm.kosten.grundsteuer === 360, 'MFH: Haus
 const mitIst = { ...fichten, mietEingaenge: [{ monat: '2025-01', betrag: 900, typ: 'kaltmiete' }] };
 pruefe(kaufZeile(mitIst, 2025).hinweise.some(h => /Laut Mieteingängen eingegangen: 900,00 €/.test(h)), 'Ist-Mieteingänge werden gegenübergestellt');
 
+// Nachforderung (Strom-Nachzahlung 2025): Raten an den Anbieter = Kosten, Rückzahlungen der Mieter = Einnahmen
+const mitNf = { ...fichten, nachforderungen: [{ id: 'n1', titel: 'Stromnachzahlung 2025', gesamt: 600, eigenanteil: 0,
+  anbieter: { betragMonat: 600, ab: '2025-04', monate: 1 },
+  mieter: [{ id: 'm1', name: 'Mieter', anteil: 600, zuschlag: 100, ab: '2025-05', zahlungen: [{ id: 'z1', monat: '2025-05', betrag: 100 }, { id: 'z2', monat: '2025-06', betrag: 100 }] }] }] };
+const zn = kaufZeile(mitNf, 2025);
+gleich([zn.kosten.nachforderung, zn.rueckzahlungen, zn.einnahmen - zf.einnahmen, zn.ergebnis - zf.ergebnis], [600, 200, 200, -400], 'Nachforderung: 600 € Kosten, 200 € Rückzahlungen im Export');
+const Dn = steuerJahresDaten([mitNf], 2025);
+gleich([Dn.kaufSummen.kosten.nachforderung, Dn.kaufSummen.rueckzahlungen], [600, 200], 'Nachforderung in den Summen');
+
 // 6 · Excel: Zahlen als Zahlen mit €-Format, keine AfA; PDF erzeugt
 const { wb, pdf, hinweise } = erstelleSteuerDateien([fichten, wuerm, amper, amper2, mfh], 2025, { XLSX, jsPDF });
 const ue = wb.Sheets['Übersicht'];
