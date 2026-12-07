@@ -86,6 +86,10 @@ gleich([zn.kosten.nachforderung, zn.rueckzahlungen, zn.einnahmen - zf.einnahmen,
 const Dn = steuerJahresDaten([mitNf], 2025);
 gleich([Dn.kaufSummen.kosten.nachforderung, Dn.kaufSummen.rueckzahlungen], [600, 200], 'Nachforderung in den Summen');
 
+// Fahrtkosten „Einzeln“ (Fahrtenliste)
+const einzeln = { ...fichten, fahrtkostenModus: 'manuell', fahrtenListe: [{ datum: '2025-03-01', km: 30, grund: 'Übergabe' }, { datum: '2025-08-10', km: 30 }, { datum: '2024-12-01', km: 30 }] };
+gleich(kaufZeile(einzeln, 2025).kosten.fahrtkosten, 2 * 30 * 2 * 0.3, 'Fahrtkosten aus Fahrtenliste (nur Fahrten 2025)');
+
 // 6 · Excel: Zahlen als Zahlen mit €-Format, keine AfA; PDF erzeugt
 const { wb, pdf, hinweise } = erstelleSteuerDateien([fichten, wuerm, amper, amper2, mfh], 2025, { XLSX, jsPDF });
 const ue = wb.Sheets['Übersicht'];

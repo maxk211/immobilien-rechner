@@ -93,7 +93,10 @@ export function kaufZeile(roh, jahr) {
     heizung: istMFH ? 0 : summeMonate(m => wertImMonat(immo, 'heizung', jahr, m) * ichZahle('heizung')(m)),
     rundfunk: istMFH ? 0 : summeMonate(m => wertImMonat(immo, 'rundfunk', jahr, m) * ichZahle('rundfunk')(m)),
     weitere: summeMonate(m => wertImMonat(immo, 'nebenkosten', jahr, m) * ichZahle('nebenkosten')(m)) + (istMFH ? 0 : zahl(immo.kontofuehrung) * monate.length),
-    fahrtkosten: zahl(immo.fahrtenProMonat) * monate.length * zahl(immo.entfernungKm) * 2 * (zahl(immo.kmPauschale) || 0.30),
+    // wie im Steuer-Reiter: „Pauschal“ (Fahrten pro Monat) oder „Einzeln“ (Fahrtenliste mit Datum)
+    fahrtkosten: (immo.fahrtkostenModus && immo.fahrtkostenModus !== 'pauschal')
+      ? (immo.fahrtenListe || []).filter(f => f && String(f.datum || '').startsWith(String(jahr))).reduce((s, f) => s + zahl(f.km) * 2 * (zahl(immo.kmPauschale) || 0.30), 0)
+      : zahl(immo.fahrtenProMonat) * monate.length * zahl(immo.entfernungKm) * 2 * (zahl(immo.kmPauschale) || 0.30),
     erhaltung: zahl(erhaltungsaufwandJahr(immo, jahr)),
     // Nachforderungen (z. B. Strom-Nachzahlung): was im Jahr an den Anbieter gezahlt wurde (Ist)
     nachforderung: zahl(nfK.ausgabe),
