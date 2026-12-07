@@ -1,6 +1,6 @@
 // Kontoabgleich: CSV-Formate verschiedener Banken + Vorschläge + Übernehmen
 import { kontoauszugLesen, betragLesen, datumLesen, textAusBytes } from '../src/utils/kontoimport.js';
-import { abgleich, anwenden, merke, mietMonat, kategorienFuer, einmalzahlungenTrennen } from '../src/utils/kontoabgleich.js';
+import { abgleich, anwenden, merke, mietMonat, kategorienFuer, einmalzahlungenTrennen, regelMuster } from '../src/utils/kontoabgleich.js';
 import { cashflowMonat } from '../src/utils/berechnung.js';
 import { getJahresDurchschnittFuerFeld } from '../src/utils/miete.js';
 
@@ -326,6 +326,40 @@ pruefe(abgleich(etw, [{ id: 'w2', datum: '2025-03-01', betrag: 310, name: 'Firma
   const n26Spaces = '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"\n2025-01-02,2025-01-02,"WEG",,"Direct Debit","Hausgeld","Goethestrasse, Cham",-120.00,,,\n2025-01-03,2025-01-03,"Hauptkonto",,"Debit Transfer",,"Fichtenstrasse",-50.00,,,\n2025-01-04,2025-01-04,"X",,"Debit Transfer",,"Fichtenstrasse",-10.00,,,\n';
   const r = kontoauszugLesen(n26Spaces);
   gleich(unterkonten(r.buchungen).map(k => k.name), ['Fichtenstrasse', 'Goethestrasse, Cham'], 'N26 Spaces aus „Account Name“');
+}
+
+// ── Zuordnung von Hand: Vermieter (auch bei mehreren Empfängern), nur eine Zahlung, Zeitraum ──
+{
+  const B = (datum, betrag, name, zweck) => ({ id: `${datum}|${betrag}|${name}`, datum, betrag, name, iban: '', zweck });
+  const buch = [
+    ...[1, 2, 3, 4, 5, 6].map(m => B(`2025-0${m}-04`, -2000, 'Evi Hamperl', 'Miete')),
+    B('2025-04-29', -3051.52, 'Evi Hamperl', 'Nebenkostenabrechnung'),
+    ...[2, 3, 4, 5].map(m => B(`2025-0${m}-10`, -1000, 'Anderer Vermieter', 'Miete')),
+    B('2025-05-26', -50, 'Khatuna Chkhetia', 'Uberzahlung Miete 04.2025'),
+    ...[1, 2, 3, 4, 5, 6].map(m => B(`2025-0${m}-20`, -40, 'Stadtwerke', 'Abschlag Strom')),
+  ];
+  const arb = { id: 'r', name: 'Rosengasse', immobilienTyp: 'mietimmobilie', eigeneWarmmiete: 0, untermieteProZimmer: 400, anzahlZimmerVermietet: 5, mietAnpassungen: [], mietEingaenge: [] };
+  const ohne = abgleich(arb, buch, { jahr: 2025, heute });
+  pruefe(ohne.hinweise.some(h => /verschiedene Empfänger/.test(h.titel)), 'Ohne Zuordnung: zwei Vermieter → Hinweis');
+  pruefe(ohne.unzugeordnet.some(b => /Chkhetia/.test(b.name) && b.vermutet !== 'hauptmiete'), 'Rückzahlung an Mieter ist keine Miete an den Vermieter');
+  const mit = merke(arb, { regel: { muster: regelMuster(buch[0]), kategorie: 'hauptmiete', name: 'Evi Hamperl' } });
+  const e = abgleich(mit, buch, { jahr: 2025, heute });
+  const hm = e.vorschlaege.filter(v => v.daten?.ziel?.feld === 'eigeneWarmmiete');
+  gleich(hm.map(v => [v.daten.datum, v.daten.wert]), [['2025-01-01', 2000]], 'Nach Zuordnung „Evi Hamperl → Miete an Vermieter“: Vorschlag 2.000 € ab Januar');
+  pruefe(e.hinweise.some(h => /Einmalzahlung 3.051,52 €/.test(h.titel)), 'Nebenkostenabrechnung des Vermieters als Einmalzahlung');
+  pruefe(e.unzugeordnet.some(b => b.name === 'Anderer Vermieter'), 'Anderer Vermieter bleibt unter Weitere');
+  // Strom nur für einen Zeitraum
+  const strom = merke(arb, { regel: { muster: regelMuster(buch[buch.length - 1]), kategorie: 'strom', von: '2025-03-01', bis: '2025-05-31' } });
+  const es = abgleich(strom, buch, { jahr: 2025, heute });
+  gleich(es.unzugeordnet.filter(b => b.name === 'Stadtwerke').map(b => b.datum.slice(5, 7)), ['01', '02', '06'], 'Zeitraum-Zuordnung: nur März–Mai zählt als Strom');
+  // Nur eine Zahlung
+  const eine = merke(arb, { regel: { muster: regelMuster(buch[0]), kategorie: 'ignorieren', buchung: buch[0].id } });
+  const ee = abgleich(eine, buch, { jahr: 2025, heute });
+  pruefe(!ee.unzugeordnet.some(b => b.id === buch[0].id) && ee.unzugeordnet.some(b => b.id === buch[1].id), 'Zuordnung „nur diese Zahlung“ betrifft nur diese');
+  // Entfernen
+  const { regelKey } = await import('../src/utils/kontoabgleich.js');
+  const weg = merke(strom, { regelWeg: regelKey(strom.kontoAbgleich.regeln[0]) });
+  gleich(weg.kontoAbgleich.regeln.length, 0, 'Zuordnung entfernen');
 }
 
 // Leere Datei / anderes Jahr

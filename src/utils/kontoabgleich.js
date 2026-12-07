@@ -81,7 +81,13 @@ export function kategorienFuer(immo) {
 const text = (b) => ` ${b.name || ''} ${b.zweck || ''} `.toLowerCase().replace(/\s+/g, ' ');
 const nurBuchstaben = (s) => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 export const regelMuster = (b) => (b.iban ? b.iban : nurBuchstaben(b.name || b.zweck).slice(0, 40));
-const regelPasst = (r, b) => (r.muster.length >= 15 && /^[A-Z]{2}\d/.test(r.muster) ? b.iban === r.muster : ` ${nurBuchstaben(b.name + ' ' + b.zweck)} `.includes(r.muster));
+const regelPasst = (r, b) => {
+  if (r.buchung) return r.buchung === b.id;                       // nur diese eine Zahlung
+  if (r.von && b.datum < r.von) return false;                     // Zeitraum
+  if (r.bis && b.datum > r.bis) return false;
+  return r.muster.length >= 15 && /^[A-Z]{2}\d/.test(r.muster) ? b.iban === r.muster : ` ${nurBuchstaben(b.name + ' ' + b.zweck)} `.includes(r.muster);
+};
+export const regelKey = (r) => `${r.muster}|${r.buchung || ''}|${r.von || ''}|${r.bis || ''}`;
 const mk = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
 const mitte = (y, m) => new Date(y, m - 1, 15, 12);
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -166,7 +172,8 @@ export function strassen(s) {
 // ── Kategorie einer Buchung ───────────────────────────────────────────────────
 // Rückgabe: { kategorie } oder { kategorie: null, vermutet } (→ „Weitere Buchungen“, Nutzer entscheidet)
 export function kategorisiere(b, ctx) {
-  const regel = (ctx.regeln || []).find(r => regelPasst(r, b));
+  const rang = (r) => (r.buchung ? 0 : (r.von || r.bis) ? 1 : 2);
+  const regel = [...(ctx.regeln || [])].sort((x, y) => rang(x) - rang(y)).find(r => regelPasst(r, b));
   if (regel) return { kategorie: regel.kategorie, perRegel: true };
   const t = text(b);
   // Nennt die Buchung eine Straße, die nicht zu diesem Objekt gehört → anderes Objekt
@@ -202,7 +209,7 @@ export function kategorisiere(b, ctx) {
     if (rate > 0 && Math.abs(Math.abs(b.betrag) - rate) <= Math.max(2, rate * 0.03)) return { kategorie: 'kredit' };
   }
   for (const k of ['rundfunk', 'hausgeld', 'verwaltung', 'grundsteuer', 'internet', 'heizung', 'strom', 'versicherung', 'hauptmiete']) {
-    if (k === 'hauptmiete' && ctx.typ !== 'mietimmobilie') continue;
+    if (k === 'hauptmiete' && (ctx.typ !== 'mietimmobilie' || /(ue|ü|u)berzahlung|erstattung|r(ue|ü|u)ckzahlung|kaution|gutschrift/.test(t))) continue;
     if (!KATEGORIEN[k].muster.test(t)) continue;
     let kat = k;
     if (ctx.typ === 'mehrfamilienhaus' && k === 'hausgeld') kat = 'verwaltung';
@@ -486,7 +493,7 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
   const ziele = ZIELE[typ];
   const bereitsPfad = new Set();
   Object.entries(ziele).forEach(([kat, ziel]) => {
-    const liste = nachKat[kat] || [];
+    let liste = nachKat[kat] || [];
     const zielKey = ziel.feld || ziel.pfad.join('.');
     const label = KATEGORIEN[kat].label;
     if (!liste.length) {
@@ -500,6 +507,11 @@ export function abgleich(immo, alleBuchungen, optionen = {}) {
     bereitsPfad.add(zielKey);
     // Regelmäßige Zahlungen an mehrere verschiedene Empfänger (z. B. zwei Vermieter, zwei Stromverträge)
     // gehören meist zu verschiedenen Objekten → nicht raten, Nutzer ordnet zu.
+    // Von dir zugeordnete Zahlungen haben Vorrang: gibt es welche, zählen nur sie (der Rest bleibt unter „Weitere“)
+    if (liste.some(b => b.perRegel) && !liste.every(b => b.perRegel)) {
+      liste.filter(b => !b.perRegel).forEach(b => ergebnis.unzugeordnet.push({ ...b, vermutet: kat }));
+      liste = liste.filter(b => b.perRegel);
+    }
     const serien = {};
     liste.forEach(b => { const k = serieVon(b); (serien[k] = serien[k] || []).push(b); });
     const regelmaessig = Object.values(serien).filter(x => x.length >= 2);
@@ -679,8 +691,8 @@ export function merke(immo, { abgelehnt = [], wieder = [], regel = null, regelWe
   abgelehnt.forEach(k => ab.add(k));
   wieder.forEach(k => ab.delete(k));
   let regeln = [...(alt.regeln || [])];
-  if (regel) regeln = [...regeln.filter(r => r.muster !== regel.muster), regel];
-  if (regelWeg) regeln = regeln.filter(r => r.muster !== regelWeg);
+  if (regel) regeln = [...regeln.filter(r => regelKey(r) !== regelKey(regel)), regel];
+  if (regelWeg) regeln = regeln.filter(r => regelKey(r) !== regelWeg && r.muster !== regelWeg);
   const importe = importInfo ? [...(alt.importe || []), importInfo].slice(-20) : (alt.importe || []);
   return { ...immo, kontoAbgleich: { abgelehnt: [...ab].slice(-500), regeln, importe, konten: konten || alt.konten || [] } };
 }

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, Upload, X, Check, Ban, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Undo2, Search, Lock } from 'lucide-react';
 import { kontoauszugLesen, textAusBytes, parseMitZuordnung, ZUORDNUNG_FELDER, unterkonten } from '../utils/kontoimport.js';
-import { abgleich, anwenden, merke, kategorienFuer, regelMuster, KATEGORIEN, strassen } from '../utils/kontoabgleich.js';
+import { abgleich, anwenden, merke, kategorienFuer, regelMuster, regelKey, KATEGORIEN, strassen } from '../utils/kontoabgleich.js';
 import { hatJahreswerte } from '../utils/mietverlauf.js';
 
 // Kontoabgleich: Kontoauszug (CSV) hochladen → renditly vergleicht mit dem Objekt und schlägt vor.
@@ -93,10 +93,17 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
     setFehler(''); setJahr(null); setSchritt('ergebnis');
   };
 
-  const regelSetzen = (b, kategorie) => {
+  // Zuordnung: für alle Zahlungen an diesen Empfänger, nur diese eine oder einen Zeitraum
+  const [offeneZuordnung, setOffeneZuordnung] = useState(null); // { b, kategorie, umfang, von, bis }
+  const regelSetzen = (b, kategorie, { umfang = 'alle', von = '', bis = '' } = {}) => {
     const basis = regelImmo || immo;
-    setRegelImmo(merke(basis, { regel: { muster: regelMuster(b), kategorie } }));
+    const regel = { muster: regelMuster(b), kategorie, name: b.name || b.zweck || '',
+      ...(umfang === 'eine' ? { buchung: b.id, datum: b.datum } : {}),
+      ...(umfang === 'zeitraum' ? { von: von || null, bis: bis || null } : {}) };
+    setRegelImmo(merke(basis, { regel }));
+    setOffeneZuordnung(null);
   };
+  const regelEntfernen = (r) => setRegelImmo(merke(regelImmo || immo, { regelWeg: regelKey(r) }));
   const wiederVorschlagen = (key) => setRegelImmo(merke(regelImmo || immo, { wieder: [key] }));
   const setze = (key, wert) => setEntscheidung(e => ({ ...e, [key]: e[key] === wert ? undefined : wert }));
 
@@ -395,10 +402,30 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
                         <p className="text-[11px] text-gray-400 truncate">{datumDe(b.datum)} · {b.zweck}</p>
                       </div>
                       <span className={`text-sm font-bold tabular-nums ${b.betrag > 0 ? 'text-emerald-600' : 'text-gray-700'}`}>{eur(b.betrag)}</span>
-                      <select value="" onChange={(e) => e.target.value && regelSetzen(b, e.target.value)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 sm:w-44" aria-label={`${b.name} zuordnen`}>
+                      <select value={offeneZuordnung?.b.id === b.id ? offeneZuordnung.kategorie : ''} onChange={(e) => setOffeneZuordnung(e.target.value ? { b, kategorie: e.target.value, umfang: 'alle', von: b.datum, bis: b.datum } : null)} className="border border-gray-200 rounded-lg px-2 py-1.5 text-xs text-gray-700 sm:w-44" aria-label={`${b.name} zuordnen`}>
                         <option value="">Zuordnen …</option>
                         {kategorien.filter(([k]) => (b.betrag > 0 ? k.startsWith('miete') || k === 'ignorieren' : !k.startsWith('miete'))).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                       </select>
+                      {offeneZuordnung?.b.id === b.id && (
+                        <div className="w-full sm:basis-full bg-indigo-50 border border-indigo-100 rounded-xl p-3 text-xs space-y-2" data-testid="zuordnung-umfang">
+                          <p className="font-bold text-gray-800">„{kategorien.find(([k]) => k === offeneZuordnung.kategorie)?.[1]}“ gilt für …</p>
+                          {[['alle', `alle Zahlungen an ${b.name || 'diesen Empfänger'}`], ['eine', `nur diese Zahlung (${datumDe(b.datum)}, ${eur(b.betrag)})`], ['zeitraum', 'Zahlungen in einem Zeitraum']].map(([u, l]) => (
+                            <label key={u} className="flex items-center gap-2 cursor-pointer">
+                              <input type="radio" name={`umfang-${b.id}`} checked={offeneZuordnung.umfang === u} onChange={() => setOffeneZuordnung(o => ({ ...o, umfang: u }))} /> {l}
+                            </label>
+                          ))}
+                          {offeneZuordnung.umfang === 'zeitraum' && (
+                            <div className="flex flex-wrap items-center gap-2 pl-5">
+                              von <input type="date" value={offeneZuordnung.von} onChange={(e) => setOffeneZuordnung(o => ({ ...o, von: e.target.value }))} className="border border-gray-200 rounded-lg px-2 py-1" />
+                              bis <input type="date" value={offeneZuordnung.bis} onChange={(e) => setOffeneZuordnung(o => ({ ...o, bis: e.target.value }))} className="border border-gray-200 rounded-lg px-2 py-1" />
+                            </div>
+                          )}
+                          <div className="flex gap-2 pt-1">
+                            <button type="button" onClick={() => regelSetzen(b, offeneZuordnung.kategorie, offeneZuordnung)} className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold">Zuordnen</button>
+                            <button type="button" onClick={() => setOffeneZuordnung(null)} className="px-3 py-1.5 rounded-lg text-gray-600 hover:bg-white">Abbrechen</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                   {weitere.length > 150 && <p className="text-xs text-gray-400 py-2">… und {weitere.length - 150} weitere — nutze die Suche.</p>}
@@ -406,8 +433,19 @@ export default function KontoAbgleich({ immo, mieter = [], mehrereObjekte = fals
               </Klapp>
 
               </>)}
-              {(immo.kontoAbgleich?.regeln || []).length > 0 && (
-                <p className="text-[11px] text-gray-400">Gemerkte Zuordnungen: {(arbeitsImmo.kontoAbgleich?.regeln || []).map(r => `${r.muster} → ${KATEGORIEN[r.kategorie?.split(':')[0]]?.label || r.kategorie}`).join(' · ')}</p>
+              {(arbeitsImmo.kontoAbgleich?.regeln || []).length > 0 && (
+                <div className="rounded-2xl border border-gray-200 p-3">
+                  <p className="text-xs font-bold text-gray-700 mb-1.5">Deine Zuordnungen <span className="font-normal text-gray-400">— werden beim nächsten Import wieder angewendet</span></p>
+                  <div className="space-y-1">
+                    {(arbeitsImmo.kontoAbgleich?.regeln || []).map(r => (
+                      <div key={regelKey(r)} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate text-gray-700"><strong>{r.name || r.muster}</strong> → {kategorien.find(([k]) => k === r.kategorie)?.[1] || KATEGORIEN[r.kategorie?.split(':')[0]]?.label || r.kategorie}
+                          <span className="text-gray-400"> · {r.buchung ? `nur Zahlung vom ${datumDe(r.datum || '')}` : (r.von || r.bis) ? `${r.von ? datumDe(r.von) : '…'} – ${r.bis ? datumDe(r.bis) : '…'}` : 'alle Zahlungen'}</span></span>
+                        <button type="button" onClick={() => regelEntfernen(r)} className="shrink-0 text-gray-400 hover:text-red-600 underline">entfernen</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
             </>
           )}

@@ -131,5 +131,29 @@ for (const [name, immo] of [
   await act(async () => { root.unmount(); });
 }
 
+// ── Weitere Buchungen: Vermieter zuordnen, Umfang wählen, Vorschlag erscheint, speichern möglich ──
+{
+  const csv2 = 'Buchungstag;Empfänger;Verwendungszweck;Betrag\n' + [1, 2, 3, 4].map(m => `04.0${m}.2025;Evi Hamperl;Miete;-2.000,00\n10.0${m}.2025;Anderer Vermieter;Miete;-1.000,00`).join('\n');
+  const immo = { id: 'r1', name: 'Rosengasse', immobilienTyp: 'mietimmobilie', aktiv: true, eigeneWarmmiete: 0, untermieteProZimmer: 400, anzahlZimmerVermietet: 5, mietvertragStart: '2024-01-01', mietAnpassungen: [], mietEingaenge: [] };
+  const gespeichert = [];
+  const root = createRoot(document.getElementById('root'));
+  await act(async () => { root.render(<ImmobilienDetail immobilie={immo} onClose={()=>{}} onSave={(p) => { gespeichert.push(p); }} portfolio={[immo]} mieterListe={[]} aufgaben={[]} />); });
+  await act(async () => { knopf(document, /Kontoabgleich/).click(); });
+  await ladeDatei(csv2);
+  await act(async () => { knopf(document, /^Weitere Buchungen/).click(); });
+  const sel = document.querySelector('select[aria-label="Evi Hamperl zuordnen"]');
+  ok(!!sel, 'Weitere Buchungen: Zuordnen-Auswahl da');
+  await act(async () => { Object.getOwnPropertyDescriptor(w.HTMLSelectElement.prototype, 'value').set.call(sel, 'hauptmiete'); sel.dispatchEvent(new w.Event('change', { bubbles: true })); });
+  ok(!!document.querySelector('[data-testid="zuordnung-umfang"]') && /alle Zahlungen an Evi Hamperl/.test(document.body.textContent), 'Umfang wählbar (alle / nur diese / Zeitraum)');
+  await act(async () => { knopf(document.querySelector('[data-testid="zuordnung-umfang"]'), /^Zuordnen$/).click(); });
+  ok(/Miete an Vermieter ab Januar 2025 mit 2.000,00/.test(document.body.textContent), 'Nach Zuordnung erscheint der Vorschlag');
+  ok(/Deine Zuordnungen/.test(document.body.textContent) && /Evi Hamperl/.test(document.body.textContent), 'Zuordnung sichtbar, entfernbar');
+  const speichernK = knopf(document, /Entscheidungen speichern|Änderung.*übernehmen/);
+  ok(speichernK && !speichernK.disabled, 'Speichern möglich');
+  await act(async () => { speichernK.click(); });
+  ok(gespeichert.length === 1 && gespeichert[0].kontoAbgleich.regeln.some(r => r.kategorie === 'hauptmiete'), 'Zuordnung gespeichert');
+  await act(async () => { root.unmount(); });
+}
+
 console.log(fehler ? `Kontoabgleich-UI: ${fehler} Fehler` : 'Kontoabgleich-UI: alles grün');
 process.exit(fehler ? 1 : 0);
