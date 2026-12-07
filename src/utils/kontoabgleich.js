@@ -89,6 +89,8 @@ const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 export const monatName = (key) => { const [y, m] = key.split('-').map(Number); return `${MONATE[m - 1]} ${y}`; };
 const STOPP = new Set(['herr', 'frau', 'und', 'gbr', 'mbh', 'gmbh', 'familie', 'eheleute', 'miete', 'dr']);
 const namensTeile = (name) => nurBuchstaben(name).split(' ').filter(t => t.length >= 3 && !STOPP.has(t));
+// Namensteil als ganzes Wort (sonst träfe „Anh“ auch „Anhang“)
+const enthaeltWort = (b, teil) => ` ${nurBuchstaben(`${b.name} ${b.zweck}`)} `.includes(` ${teil} `);
 
 // Monat, für den eine Mietzahlung gilt: im Verwendungszweck genannt, sonst Zahlungsdatum
 // (ab dem 25. zählt sie für den Folgemonat — Miete wird im Voraus gezahlt).
@@ -177,11 +179,11 @@ export function kategorisiere(b, ctx) {
   if (b.betrag > 0) {
     const mietWort = /\bmiete\b|kaltmiete|warmmiete|mietzahlung|untermiete|nk[- ]?vorauszahlung/.test(t);
     if (ctx.typ === 'mehrfamilienhaus') {
-      const idx = ctx.wohnungsMieter.findIndex(x => (x.iban && x.iban === b.iban) || x.teile.some(p => t.includes(p)));
+      const idx = ctx.wohnungsMieter.findIndex(x => (x.iban && x.iban === b.iban) || x.teile.some(p => enthaeltWort(b, p)));
       if (idx >= 0) return { kategorie: `miete:${ctx.wohnungsMieter[idx].idx}` };
       return { kategorie: null, vermutet: mietWort ? 'miete' : null };
     }
-    const namentlich = ctx.mieter.some(x => (x.iban && x.iban === b.iban) || x.teile.some(p => t.includes(p)));
+    const namentlich = ctx.mieter.some(x => (x.iban && x.iban === b.iban) || x.teile.some(p => enthaeltWort(b, p)));
     if (namentlich) return { kategorie: 'miete' };
     // Nur „Miete“ im Zweck, ohne Name/IBAN: bei mehreren Objekten nicht raten — und nur, wenn der Betrag passt
     if (mietWort) {

@@ -281,6 +281,10 @@ pruefe(/Meldung der Bank/.test(kontoauszugLesen('<html><body>Session abgelaufen<
   pruefe(zwei.einmal.length === 0, 'Zwei Verträge beim selben Versorger: keine falschen Einmalzahlungen');
 }
 
+// Namensteile nur als ganzes Wort („Anh“ ≠ „Anhang“)
+pruefe(abgleich(etw, [{ id: 'w1', datum: '2025-03-01', betrag: 120, name: 'Anhang GmbH', iban: '', zweck: 'Erstattung' }], { mieter: [{ name: 'Cao Phuong Anh' }], jahr: 2025, heute, mehrereObjekte: true }).vorschlaege.length === 0, 'Mietername nur als ganzes Wort');
+pruefe(abgleich(etw, [{ id: 'w2', datum: '2025-03-01', betrag: 310, name: 'Firma GmbH', iban: '', zweck: 'Miete  Cao, Thi 02.2025' }], { mieter: [{ name: 'Cao Phuong Anh' }], jahr: 2025, heute, mehrereObjekte: true }).vorschlaege.length === 1, 'Nachname im Zweck erkannt');
+
 // Leere Datei / anderes Jahr
 gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');
 
