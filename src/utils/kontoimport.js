@@ -199,7 +199,21 @@ export function parseMitZuordnung(rows, kopfIdx, z) {
 
 // Haupteinstieg: Text → { bank, kopf, zuordnung, buchungen, von, bis } oder { fehler }
 export function kontoauszugLesen(text) {
-  const rows = csvZeilen(String(text || '').replace(/^﻿/, ''));
+  const roh = String(text || '').replace(/^\uFEFF/, '').trim();
+  // Manche Banken liefern statt der CSV eine Fehlermeldung (JSON/HTML) in einer .csv-Datei — z. B. N26,
+  // wenn der Zeitraum vor der Kontoeröffnung beginnt. Dann klar sagen, statt Spalten zuordnen zu lassen.
+  if (/^[{[]/.test(roh) || /^<(!doctype|html)/i.test(roh)) {
+    let meldung = '';
+    try { const j = JSON.parse(roh); meldung = j.message || j.error || j.detail || ''; } catch { /* kein JSON */ }
+    const eroeffnung = String(meldung).match(/account open date:\s*(\d{4})-(\d{2})-(\d{2})/i);
+    return {
+      fehler: eroeffnung
+        ? `Die Datei enthält keine Umsätze, sondern eine Fehlermeldung der Bank: Der gewählte Zeitraum beginnt vor der Kontoeröffnung am ${eroeffnung[3]}.${eroeffnung[2]}.${eroeffnung[1]}. Bitte den Export ab diesem Datum erneut herunterladen.`
+        : `Die Datei enthält keine Umsätze, sondern eine Meldung der Bank${meldung ? `: „${String(meldung).slice(0, 160)}“` : ''}. Bitte den Export im Online-Banking erneut herunterladen.`,
+      rows: [],
+    };
+  }
+  const rows = csvZeilen(roh);
   if (!rows.length) return { fehler: 'Die Datei ist leer.', rows };
   const kopf = kopfzeileFinden(rows);
   if (!kopf) return { fehler: 'Spalten nicht automatisch erkannt — bitte einmal zuordnen.', rows, kopfIdx: 0, kopf: rows[0], zuordnung: spaltenErkennen(rows[0]) };

@@ -242,6 +242,11 @@ gleich(kontoauszugLesen(dkbVor).buchungen.length, 1, 'Vorgemerkte Buchung übers
 // ── Posten ohne Verlauf: Warnung ──
 pruefe(gs[0].ohneVerlauf && /frühere Jahre/.test(gs[0].text), 'Grundsteuer: Warnung „gilt auch für frühere Jahre“');
 
+// Fehlermeldung der Bank statt CSV (echter Fall: N26, Zeitraum vor Kontoeröffnung)
+const n26Fehler = kontoauszugLesen('{"message":"Bad Request: from must be equal or after account open date: 2025-08-28T08:25:55.857057Z"}');
+pruefe(/Kontoeröffnung am 28.08.2025/.test(n26Fehler.fehler) && !n26Fehler.rows.length, 'N26-Fehlermeldung verständlich, keine Spaltenzuordnung');
+pruefe(/Meldung der Bank/.test(kontoauszugLesen('<html><body>Session abgelaufen</body></html>').fehler || ''), 'HTML statt CSV erkannt');
+
 // Leere Datei / anderes Jahr
 gleich(abgleich(etw, r1.buchungen, { jahr: 2019, heute }).vorschlaege.length, 0, 'Jahr ohne Buchungen');
 
