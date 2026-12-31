@@ -2,29 +2,8 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <link rel="preconnect" href="https://www.googletagmanager.com" />
-    <!-- Google tag (gtag.js) + Consent Mode v2 — analytics_storage standardmäßig
-         verweigert, bis Nutzer im Cookie-Banner zustimmt (siehe consent-banner.js) -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('consent', 'default', {
-        'analytics_storage': 'denied',
-        'ad_storage': 'denied',
-        'ad_user_data': 'denied',
-        'ad_personalization': 'denied',
-        'wait_for_update': 500
-      });
-      gtag('js', new Date());
-      gtag('config', 'G-K3VNNVZPS7');
-    </script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-K3VNNVZPS7"></script>
     <link rel="stylesheet" href="/consent-banner.css" />
     <script defer src="/consent-banner.js"></script>
-    <!-- Plus Jakarta Sans: App und Startseite (via .font-app) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -197,7 +176,7 @@
           "name": "Kann jemand mein Vermögen oder meine Immobilien sehen?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Nein — absolut nicht. Jeder Account ist vollständig isoliert. Weder andere Nutzer noch wir als Betreiber können sehen, welche Immobilien du hast, was sie wert sind oder wie dein Cashflow aussieht. Die Datenbank erzwingt das technisch über Row Level Security."
+            "text": "Andere Nutzer nicht: Jeder Account ist getrennt, das erzwingt die Datenbank über Row Level Security. Wir als Betreiber haben technisch Zugang zur Datenbank, nutzen ihn aber nur, wenn es für Betrieb, Sicherheit oder deine Support-Anfrage nötig ist. Wir verkaufen deine Daten nicht."
           }
         },
         {

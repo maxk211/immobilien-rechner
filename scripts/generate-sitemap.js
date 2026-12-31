@@ -194,6 +194,24 @@ routes.push({
 });
 
 routes.push({
+  url: '/agb',
+  parts: [readSrc('src/recht/RechtSeiten.jsx'), readSrc('supabase/functions/_shared/rechtstexte.ts')],
+  gitPaths: ['src/recht/RechtSeiten.jsx', 'supabase/functions/_shared/rechtstexte.ts'],
+});
+
+routes.push({
+  url: '/kuendigen',
+  parts: [readSrc('src/recht/RechtSeiten.jsx'), readSrc('supabase/functions/_shared/rechtstexte.ts')],
+  gitPaths: ['src/recht/RechtSeiten.jsx', 'supabase/functions/_shared/rechtstexte.ts'],
+});
+
+routes.push({
+  url: '/widerruf',
+  parts: [readSrc('src/recht/RechtSeiten.jsx'), readSrc('supabase/functions/_shared/rechtstexte.ts')],
+  gitPaths: ['src/recht/RechtSeiten.jsx', 'supabase/functions/_shared/rechtstexte.ts'],
+});
+
+routes.push({
   url: '/immobilien-lexikon',
   parts: [stripChrome(readSrc('src/glossar/ImmobilienLexikon.jsx')), readSrc('src/glossar/glossarDaten.js')],
   gitPaths: ['src/glossar/ImmobilienLexikon.jsx', 'src/glossar/glossarDaten.js'],

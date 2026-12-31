@@ -14,6 +14,11 @@ export const PRICE_PLAN_MAP: Record<string, string> = {
   'price_1TrO5MAgxhdShtqvWWC3AQAa': 'pro',
 };
 
+// Steht auf der Stripe-Seite direkt am Bestellbutton
+export const BESTELLHINWEIS = 'Du schließt ein kostenpflichtiges Abo ab. Es verlängert sich automatisch, bis du kündigst. '
+  + 'Es gelten unsere [AGB](https://www.renditly.de/agb) und die [Widerrufsbelehrung](https://www.renditly.de/widerruf): '
+  + 'Du kannst den Vertrag 14 Tage lang widerrufen und jederzeit [online kündigen](https://www.renditly.de/kuendigen).';
+
 // Abos, für die der Kunde zahlt oder gerade zahlen soll. NICHT dabei: 'incomplete'
 // (erste Zahlung fehlt noch), 'incomplete_expired', 'canceled'.
 const LAUFEND = new Set(['active', 'trialing', 'past_due', 'unpaid', 'paused']);

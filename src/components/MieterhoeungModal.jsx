@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { getJsPDF } from '../utils/lazyLibs.js';
 import { formatCurrency } from '../utils/format.js';
+import { isoTagLokal, mieterhoehungsFristen } from '../utils/datum.js';
 import { pruefeVorhaben } from '../utils/kappung.js';
 
 // Vermieter-Absenderdaten sind über alle Mieterhöhungsschreiben hinweg konstant
@@ -33,28 +34,24 @@ const ladeGespeicherteVermieterAdresse = () => {
  */
 const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = null, pruefung = null }) => {
   const heute = new Date();
-  const heutStr = heute.toISOString().slice(0, 10);
 
   // Ob ein echter Mieter-Datensatz vorhanden ist
   const hatMieter = !!(mieter?.id || mieter?.name);
 
   const aktKaltmiete = parseFloat(mieter?.kaltmiete) || 0;
 
-  // Wirksamkeitsdatum berechnen: frühestens Beginn des 3. Kalendermonats nach Zugang (§ 558b BGB)
-  const frühestesWirksamkeitsDatum = useMemo(() => {
-    const d = new Date(heute);
-    d.setMonth(d.getMonth() + 3);
-    d.setDate(1);
-    return d.toISOString().slice(0, 10);
-  }, []);
-
-  // Zustimmungsfrist: Ende des 2. Kalendermonats nach Zugang (§ 558b BGB)
-  const zustimmungsFrist = useMemo(() => {
-    const d = new Date(heute);
-    d.setMonth(d.getMonth() + 3);
-    d.setDate(0); // letzter Tag des 2. Monats nach Zugang
-    return d.toISOString().slice(0, 10);
-  }, []);
+  // Vorbelegung: Brief ist in drei Tagen beim Mieter
+  const [zugang, setZugang] = useState(() => isoTagLokal(new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + 3)));
+  const { wirksamAb: frühestesWirksamkeitsDatum, zustimmungBis: zustimmungsFrist } = mieterhoehungsFristen(zugang);
+  // Nie vor dem gewünschten Stichtag und nie vor Ablauf von 15-Monats-Frist/Kappungssperre
+  const vorschlagsDatum = (z) => [mieterhoehungsFristen(z).wirksamAb, vorschlag?.wirksamkeitsDatum, pruefung?.abISO].filter(Boolean).sort().pop();
+  const aendereZugang = (z) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(z)) return;
+    const neu = vorschlagsDatum(z);
+    // Selbst gewähltes späteres Datum bleibt stehen
+    setForm(f => ({ ...f, wirksamkeitsDatum: f.wirksamkeitsDatum === vorschlagsDatum(zugang) || f.wirksamkeitsDatum < neu ? neu : f.wirksamkeitsDatum }));
+    setZugang(z);
+  };
 
   const gespeicherteVermieterAdresse = useMemo(() => ladeGespeicherteVermieterAdresse(), []);
 
@@ -69,7 +66,7 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
     neueKaltmiete: vorschlag?.neueKaltmiete ?? (aktKaltmiete > 0
       ? (pruefung?.spielraum > 0 ? Math.min(Math.ceil(aktKaltmiete * 1.05), Math.floor(aktKaltmiete + pruefung.spielraum)) : Math.ceil(aktKaltmiete * 1.05))
       : ''),
-    wirksamkeitsDatum: vorschlag?.wirksamkeitsDatum || (pruefung?.abISO && pruefung.abISO > frühestesWirksamkeitsDatum ? pruefung.abISO : frühestesWirksamkeitsDatum),
+    wirksamkeitsDatum: vorschlagsDatum(zugang),
     begründungsTyp: 'mietspiegel',
     mietspiegelJahr: new Date().getFullYear().toString(),
     mietspiegelQuelle: 'Mietspiegel der Gemeinde',
@@ -110,6 +107,10 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
 
   // ── PDF generieren ────────────────────────────────────────────────────────────
   const generatePDF = async () => {
+    if (!(form.wirksamkeitsDatum >= frühestesWirksamkeitsDatum)) {
+      alert(`Kommt das Schreiben am ${new Date(zugang).toLocaleDateString('de-DE')} an, gilt die neue Miete frühestens ab ${new Date(frühestesWirksamkeitsDatum).toLocaleDateString('de-DE')}. Bitte passe das Wirksamkeitsdatum an.`);
+      return;
+    }
     const jsPDF = await getJsPDF();
     const pdf = new jsPDF('p', 'mm', 'a4');
     const pageW = 210;
@@ -137,7 +138,7 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
     y += vLines.length * 5 + 8;
 
     // ── Datum rechts ──
-    const datumStr = `${immobilie?.adresse?.split(',')[0]?.split(' ')[0] || ''}, den ${heute.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' })}`;
+    const datumStr = `${vPlz ? `${vPlz.replace(/^\d{5}\s*/, '')}, den ` : ''}${heute.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' })}`;
     writeLine(datumStr, pageW - margin - pdf.getTextWidth(datumStr), y, 10, 'normal', GRAY);
     y += 12;
 
@@ -226,7 +227,7 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
 
     // ── Footer ──
     pdf.setFontSize(7.5); pdf.setFont('helvetica', 'normal'); pdf.setTextColor(...GRAY);
-    pdf.text('Dieses Schreiben wurde mit dem Immobilien-Rechner erstellt. Kein Rechtsberatungsersatz.', margin, 285);
+    pdf.text('Dieses Schreiben wurde mit renditly erstellt. Es ersetzt keine Rechtsberatung.', margin, 285);
 
     const dateiName = `Mieterhöhung_${(effMieterName || 'Mieter').replace(/\s+/g, '_')}_${form.wirksamkeitsDatum}.pdf`;
     pdf.save(dateiName);
@@ -349,6 +350,17 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
           </div>
 
           {/* Fristen */}
+          <div>
+            <label htmlFor="mh-zugang" className="block text-xs font-semibold text-gray-600 mb-1">Schreiben kommt an am</label>
+            <input
+              id="mh-zugang"
+              type="date"
+              value={zugang}
+              onChange={e => aendereZugang(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+            />
+            <p className="text-[11px] text-gray-500 mt-1">Dieser Tag bestimmt die Fristen. Kommt der Brief erst im nächsten Monat an, verschiebt sich alles um einen Monat.</p>
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Wirksamkeitsdatum <span className="text-gray-400 font-normal">(§ 558b BGB)</span></label>

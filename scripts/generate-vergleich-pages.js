@@ -18,23 +18,7 @@ mkdirSync(resolve(ROOT, 'vergleich'), { recursive: true });
 
 const escapeJson = (str) => str.replace(/"/g, '\\"');
 
-const gaSnippet = `    <!-- Google tag (gtag.js) + Consent Mode v2 — analytics_storage standardmäßig
-         verweigert, bis Nutzer im Cookie-Banner zustimmt (siehe consent-banner.js) -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('consent', 'default', {
-        'analytics_storage': 'denied',
-        'ad_storage': 'denied',
-        'ad_user_data': 'denied',
-        'ad_personalization': 'denied',
-        'wait_for_update': 500
-      });
-      gtag('js', new Date());
-      gtag('config', '${GA_ID}');
-    </script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=${GA_ID}"></script>
-    <link rel="stylesheet" href="/consent-banner.css" />
+const gaSnippet = `    <link rel="stylesheet" href="/consent-banner.css" />
     <script defer src="/consent-banner.js"></script>`;
 
 for (const paar of VERGLEICHE) {

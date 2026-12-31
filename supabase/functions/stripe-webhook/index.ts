@@ -9,8 +9,9 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@13.6.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
 import { aboEintragen, userFuerAbo } from '../_shared/abo.ts';
+import { bestellbestaetigung } from '../_shared/bestellung.ts';
+import { sendeMail } from '../_shared/mail.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
   apiVersion: '2023-10-16',
@@ -46,24 +47,29 @@ serve(async (req) => {
 
         const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
 
-        // Eingeloggter Kauf: die Nutzer-ID steht an der Session bzw. am Abo
+        const email = session.customer_details?.email?.trim().toLowerCase();
+        // Kauf über die Startseite: 'offen' = Konto steht, Mail mit Login-Link fehlt noch
         const metaUserId = session.metadata?.supabase_user_id ?? subscription.metadata?.supabase_user_id;
+        const mitLogin = !metaUserId || subscription.metadata?.login_mail === 'offen';
+
         if (metaUserId) {
           await aboEintragen({ stripe, supabase }, metaUserId, subscription);
-          if (subscription.metadata?.login_mail !== 'offen') break;
-        }
-
-        // Kauf über die Startseite: Konto zur Stripe-E-Mail finden oder anlegen
-        const email = session.customer_details?.email?.trim().toLowerCase();
-        if (!email) throw new Error(`Keine E-Mail in checkout.session.completed (${session.id})`);
-        if (!metaUserId) {
+        } else {
+          if (!email) throw new Error(`Keine E-Mail in checkout.session.completed (${session.id})`);
           const userId = await getOrCreateUser(email);
           await aboEintragen({ stripe, supabase }, userId, subscription);
           // Nutzer-ID am Abo merken — sonst lassen sich Verlängerungen nicht zuordnen
           await stripe.subscriptions.update(subscription.id, { metadata: { supabase_user_id: userId, login_mail: 'offen' } });
         }
-        await sendLoginLink(email);
-        // Stripe kann Ereignisse mehrfach zustellen: Mail nur einmal verschicken
+
+        // Stripe kann Ereignisse mehrfach zustellen: Bestätigung nur einmal verschicken
+        if (!email || subscription.metadata?.login_mail === 'gesendet') break;
+        if (mitLogin) await sendLoginLink(email, subscription);
+        else {
+          // Tarif ist schon frei: ein Mailproblem soll das Ereignis nicht scheitern lassen
+          try { await sendeMail({ to: email, ...bestellbestaetigung(subscription, null) }); }
+          catch (err) { console.error(`Bestellbestätigung nicht verschickt (${subscription.id}):`, err); break; }
+        }
         await stripe.subscriptions.update(subscription.id, { metadata: { login_mail: 'gesendet' } });
         break;
       }
@@ -128,46 +134,15 @@ async function getOrCreateUser(email: string): Promise<string> {
 // den Link über die eigene Vorlage. Scheitert beides, wiederholt Stripe das Ereignis.
 const APP_URL = 'https://www.renditly.de/app';
 
-async function sendLoginLink(email: string) {
+async function sendLoginLink(email: string, subscription: Stripe.Subscription) {
   try {
     const { data, error } = await supabase.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: APP_URL } });
     const link = data?.properties?.action_link;
     if (error || !link) throw new Error(error?.message ?? 'kein Link erhalten');
-    await sendMail(email, link);
+    await sendeMail({ to: email, ...bestellbestaetigung(subscription, link) });
   } catch (err) {
     console.error('Login-Mail über SMTP fehlgeschlagen, versuche Supabase:', err);
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: APP_URL } });
     if (error) throw new Error(`Login-Link nicht verschickt: ${error.message}`);
-  }
-}
-
-async function sendMail(email: string, link: string) {
-  const host = Deno.env.get('SMTP_HOST');
-  const port = Number(Deno.env.get('SMTP_PORT') || '587');
-  const user = Deno.env.get('SMTP_USER');
-  const pass = Deno.env.get('SMTP_PASS');
-  if (!host || !user || !pass) throw new Error('SMTP nicht konfiguriert');
-
-  const hinweis = `Der Link gilt nur einmal und nur kurze Zeit. Ist er abgelaufen, klicke auf ${APP_URL} auf „Passwort vergessen?“ und vergib ein eigenes Passwort. Damit meldest du dich auch künftig an.`;
-  const client = new SMTPClient({
-    connection: { hostname: host, port, tls: port === 465, auth: { username: user, password: pass } },
-  });
-  try {
-    await client.send({
-      from: Deno.env.get('SMTP_FROM') || user,
-      to: email,
-      subject: 'Dein Zugang zu renditly',
-      content: `Hallo,\n\ndanke für deinen Kauf. Dein Konto ist eingerichtet.\n\nBei renditly einloggen:\n${link}\n\n${hinweis}\n\nViele Grüße\nDein renditly-Team`,
-      html: `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; color: #1e293b;">
-      <p style="font-size: 15px; line-height: 1.6;">Hallo,</p>
-      <p style="font-size: 15px; line-height: 1.6;">danke für deinen Kauf. Dein Konto ist eingerichtet.</p>
-      <a href="${link.replace(/&/g, '&amp;')}" style="display: inline-block; margin: 16px 0; padding: 12px 24px; background: #6366f1; color: #ffffff; text-decoration: none; font-weight: 700; border-radius: 12px; font-size: 14px;">Bei renditly einloggen</a>
-      <p style="font-size: 13px; line-height: 1.6; color: #64748b;">${hinweis}</p>
-      <p style="font-size: 13px; line-height: 1.6; color: #64748b; margin-top: 24px;">Viele Grüße<br/>Dein renditly-Team</p>
-    </div>`,
-    });
-  } finally {
-    try { await client.close(); } catch { /* Verbindung war schon zu */ }
   }
 }

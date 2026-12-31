@@ -122,7 +122,7 @@ export default function Preise({ onGetStarted, id = 'pricing' }) {
         </div>
 
         <p className="text-center text-xs text-gray-400 mt-6 flex items-center justify-center gap-1.5">
-          <ShieldCheck size={13} /> Alle Preise inkl. MwSt. · monatlich oder jährlich kündbar · sichere Zahlung über Stripe
+          <ShieldCheck size={13} /> Alle Preise inkl. MwSt. · Abo läuft, bis du kündigst · sichere Zahlung über Stripe
         </p>
       </div>
     </section>

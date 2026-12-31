@@ -58,6 +58,8 @@ jobs:
           supabase functions deploy create-checkout-anon --no-verify-jwt
           # Stripe schickt keinen Supabase-Login mit; die Function prüft die Stripe-Signatur selbst.
           supabase functions deploy stripe-webhook --no-verify-jwt
+          # Kündigen und Widerrufen muss ohne Login gehen
+          supabase functions deploy vertrag-erklaerung --no-verify-jwt
           supabase functions deploy trial-reminder-emails
           supabase functions deploy new-user-notification
         env:

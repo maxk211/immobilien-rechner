@@ -63,6 +63,18 @@
       "destination": "/privacy.html"
     },
     {
+      "source": "/agb",
+      "destination": "/agb.html"
+    },
+    {
+      "source": "/kuendigen",
+      "destination": "/kuendigen.html"
+    },
+    {
+      "source": "/widerruf",
+      "destination": "/widerruf.html"
+    },
+    {
       "source": "/immobilien-lexikon",
       "destination": "/immobilien-lexikon.html"
     },

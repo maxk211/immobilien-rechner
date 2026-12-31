@@ -1,3 +1,4 @@
+import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
 import { getVergleich, VERGLEICHE } from './vergleichDaten';
 import { STAEDTE_LISTE } from './staedteDaten';
 import FloatingCTA from '../components/FloatingCTA';
@@ -189,6 +190,7 @@ export default function StaedtVergleichSeite({ slugA, slugB }) {
           </div>
           <span>© {new Date().getFullYear()} renditly</span>
         </div>
+        <div className="max-w-4xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
       </footer>
     </div>
   );

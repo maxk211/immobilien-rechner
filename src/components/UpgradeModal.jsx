@@ -219,7 +219,7 @@ const UpgradeModal = ({
         {/* Footer */}
         <div className="border-t border-gray-200 bg-white px-6 py-3 flex items-center justify-between">
           <p className="text-xs text-gray-400">
-            Alle Funktionen in jedem Tarif · jederzeit kündbar · sicher über Stripe
+            Alle Funktionen in jedem Tarif · Abo läuft, bis du kündigst · sicher über Stripe
           </p>
           <button
             onClick={onClose}

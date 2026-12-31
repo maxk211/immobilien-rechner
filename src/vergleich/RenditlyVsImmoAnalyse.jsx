@@ -207,7 +207,7 @@ export default function RenditlyVsImmoAnalyse() {
           </p>
           <CTAButton className="!bg-white !text-indigo-700 hover:!bg-indigo-50">Jetzt kostenlos starten →</CTAButton>
           <p className="text-indigo-300 text-xs mt-4 flex items-center justify-center gap-1.5">
-            <Check size={14} /> Keine Kreditkarte <span className="mx-1">·</span> <Check size={14} /> Jederzeit kündbar
+            <Check size={14} /> Keine Kreditkarte <span className="mx-1">·</span> <Check size={14} /> Kein Abo zum Testen
           </p>
         </div>
 

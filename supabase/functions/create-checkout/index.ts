@@ -11,7 +11,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@13.6.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { laufendesAbo, tarifwechselUrl } from '../_shared/abo.ts';
+import { BESTELLHINWEIS, laufendesAbo, tarifwechselUrl } from '../_shared/abo.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
   apiVersion: '2023-10-16',
@@ -122,6 +122,8 @@ serve(async (req) => {
         quantity: 1,
       }],
       mode: 'subscription',
+      // Hinweis direkt am Bestellbutton (Pflichtinformationen vor Vertragsschluss)
+      custom_text: { submit: { message: BESTELLHINWEIS } },
       billing_address_collection: 'auto',
       tax_id_collection: { enabled: true },
       success_url: `${origin}/app?checkout=success`,

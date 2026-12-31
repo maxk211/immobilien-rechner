@@ -20,7 +20,7 @@ export default {
         canvas: '#f0f1f5',   // Seitenhintergrund der App
       },
       fontFamily: {
-        app: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+        app: ['"Plus Jakarta Sans Variable"', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
       },
     },
   },

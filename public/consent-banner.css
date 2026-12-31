@@ -57,23 +57,34 @@
   opacity: 0.85;
 }
 
-.rc-btn-primary {
-  background: #6366f1;
-  color: #ffffff;
+/* Beide Schaltflächen gleich auffällig: Ablehnen darf nicht schwerer sein als Zustimmen */
+.rc-btn {
+  background: #ffffff;
+  color: #0f172a;
 }
 
-.rc-btn-secondary {
-  background: transparent;
-  color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+.rc-btn:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
+  #rc-banner {
+    padding: 8px;
+  }
   .rc-banner-inner {
-    flex-direction: column;
-    align-items: stretch;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .rc-text {
+    flex-basis: 100%;
+    font-size: 12px;
+    line-height: 1.45;
   }
   .rc-actions {
-    justify-content: flex-end;
+    width: 100%;
+  }
+  .rc-btn {
+    flex: 1;
   }
 }

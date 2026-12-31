@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase, linkUngueltig } from './supabaseClient';
 import { Home, Check } from 'lucide-react';
+import { ImpressumDatenschutzLinks } from './components/ImpressumDatenschutz';
 import { partnerMetadaten } from './utils/partner';
 
 // resetModus: Nutzer kam über den Link aus der Passwort-Mail (App.jsx) und ist dadurch schon
@@ -80,7 +81,7 @@ export default function Auth({ resetModus = false, onResetFertig }) {
   };
 
   return (
-    <div className="font-app min-h-screen bg-gradient-to-br from-indigo-600 to-indigo-800 flex items-center justify-center p-4">
+    <div className="font-app min-h-screen bg-gradient-to-br from-indigo-600 to-indigo-800 flex flex-col items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8">
         {/* Zurück zur Startseite */}
         <a href="/" className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600 transition-colors mb-4">
@@ -229,6 +230,7 @@ export default function Auth({ resetModus = false, onResetFertig }) {
           </div>
         </div>
       </div>
+      <ImpressumDatenschutzLinks className="text-white/80 mt-6" />
     </div>
   );
 }

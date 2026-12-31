@@ -83,7 +83,7 @@ ${frontLinks()}`
     { titel: 'Preise & Tarife', fragen: [
       { q: 'Was kostet renditly?', a: 'Starter ab 4,99 €/Monat für 1 Immobilie, Standard ab 12,49 €/Monat für bis zu 10 Immobilien, Pro ab 24,99 €/Monat für unlimitierte Immobilien inklusive Priorität-Support. Alle Tarife enthalten alle Features — der einzige Unterschied ist die Anzahl der Immobilien.' },
       { q: 'Kann ich renditly kostenlos testen?', a: 'Ja — 90 Tage lang, mit einer Immobilie und allen Features, ohne Kreditkarte bei der Anmeldung. Du entscheidest danach, ob du upgraden möchtest.' },
-      { q: 'Kann ich jederzeit kündigen?', a: 'Ja, alle Tarife sind monatlich kündbar, keine Mindestlaufzeit. Bei jährlicher Zahlung sparst du zusätzlich 20 %.' },
+      { q: 'Kann ich jederzeit kündigen?', a: 'Ja. Bei monatlicher Zahlung kündigst du jederzeit zum Ende des bezahlten Monats. Bei jährlicher Zahlung sparst du 20 %, der Vertrag läuft dafür zunächst ein Jahr. Danach kannst du jederzeit mit einem Monat Frist kündigen. Kündigen geht online und ohne Login.' },
       { q: 'Was passiert mit meinen Daten, wenn ich kündige?', a: 'Deine Daten bleiben erhalten. Nach einer Kündigung kannst du weiterhin eine Immobilie im kostenlosen Umfang verwalten, statt Zugriff komplett zu verlieren.' },
       { q: 'Kann ich zwischen den Tarifen wechseln?', a: 'Ja, ein Upgrade oder Downgrade ist jederzeit im Account-Bereich möglich. Bei einem Downgrade musst du dein Portfolio ggf. vorher auf die neue Immobilien-Obergrenze reduzieren.' },
     ]},
@@ -271,7 +271,7 @@ write(
   '/privacy',
   `# Datenschutzerklärung / Privacy Policy
 
-Gemäß DSGVO (EU) 2016/679 · Stand: 4. August 2026
+Gemäß DSGVO (EU) 2016/679 · Stand: 31. Dezember 2026
 
 ## 1. Verantwortlicher
 
@@ -279,19 +279,19 @@ ImmoBros GbR, An der Hülling 6, 93047 Regensburg. E-Mail: hallo@renditly.de
 
 ## 2. Welche Daten wir verarbeiten
 
-Kontodaten (E-Mail-Adresse, Passwort ausschließlich gehasht gespeichert), Immobilien- und Mieterdaten (nur für dein Konto zugänglich) sowie technische Daten (IP-Adresse, Browser-Typ, Zugriffszeitpunkt, nicht personenbezogen ausgewertet).
+Kontodaten (E-Mail-Adresse, Passwort ausschließlich gehasht gespeichert), Immobilien- und Mieterdaten (nur für dein Konto zugänglich) sowie technische Daten (IP-Adresse, Browser-Typ, Zugriffszeitpunkt, nicht personenbezogen ausgewertet), Vertrags- und Zahlungsdaten bei einem Abo (Kartendaten erfasst nur Stripe) sowie Angaben aus dem Kündigungs- und Widerrufsformular. Als Betreiber greifen wir nur auf Daten zu, wenn es für Betrieb, Sicherheit oder deine Anfrage nötig ist.
 
 ## 3. Rechtsgrundlage
 
 Art. 6 Abs. 1 lit. b DSGVO (Vertragserfüllung) sowie Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse).
 
-## 4. Auftragsverarbeiter
+## 4. Dienstleister und Empfänger
 
-Supabase, Inc. (Authentifizierung & Datenbank, EU-West Frankfurt gehostet), Vercel Inc. (Hosting & CDN), neue Medien Münnich (transaktionaler E-Mail-Versand, Server in Deutschland). Datenübertragung in die USA jeweils auf Grundlage der EU-Standardvertragsklauseln gemäß Art. 46 DSGVO.
+Supabase, Inc. (Authentifizierung & Datenbank, in der EU gehostet), Vercel Inc. (Hosting & CDN), neue Medien Münnich (transaktionaler E-Mail-Versand, Server in Deutschland), Cloudflare, Inc. (Betrieb unseres Analyse-Tools Minilytics). Außerdem: Stripe Payments Europe, Limited, Dublin (Bezahlung und Abo-Verwaltung), komoot GmbH, Potsdam (Adresssuche „Photon“ in der App). Datenübertragung in die USA jeweils auf Grundlage der EU-Standardvertragsklauseln gemäß Art. 46 DSGVO.
 
 ## 5. Cookies & Google Analytics
 
-Technisch notwendiger Session-Token via Supabase (localStorage). Google Analytics 4 wird erst nach Zustimmung im Cookie-Banner aktiviert (Google Consent Mode v2, Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO).
+Technisch notwendiger Session-Token via Supabase (localStorage). Google Analytics 4 wird erst nach Zustimmung im Cookie-Banner geladen (Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Die Einwilligung ist jederzeit über „Cookie-Einstellungen“ widerrufbar. Ebenfalls erst nach Zustimmung lädt unser Analyse-Tool Minilytics; es setzt die Cookies ml_vid (12 Monate) und ml_sid (30 Minuten), verknüpft Besuche angemeldeter Nutzer mit Nutzer-ID und E-Mail-Adresse und übermittelt beim Abo-Abschluss die Besucher-ID an Stripe.
 
 ## 6. Speicherdauer
 
@@ -357,7 +357,7 @@ if (existsSync(sitemapPath)) {
 }
 // Handverwaltete Routen ergänzen, die (noch) nicht in der Sitemap stehen,
 // aber real existieren bzw. in Kürze existieren (Trust-Anchor-Seiten, Fix 6).
-for (const extra of ['/', '/hilfe', '/about', '/contact', '/privacy']) {
+for (const extra of ['/', '/hilfe', '/about', '/contact', '/privacy', '/agb', '/kuendigen', '/widerruf']) {
   if (!allRoutes.includes(extra)) allRoutes.push(extra);
 }
 

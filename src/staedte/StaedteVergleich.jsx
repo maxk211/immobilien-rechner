@@ -1,3 +1,4 @@
+import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
 import { STAEDTE_LISTE } from './staedteDaten';
 import { VERGLEICHE } from './vergleichDaten';
 
@@ -146,6 +147,7 @@ export default function StaedteVergleich() {
           </div>
           <span>© {new Date().getFullYear()} renditly</span>
         </div>
+        <div className="max-w-4xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
       </footer>
     </div>
   );

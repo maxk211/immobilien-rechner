@@ -1,3 +1,4 @@
+import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
 import FloatingCTA from '../components/FloatingCTA';
 
 export default function ArticleLayout({ kategorie, titel, untertitel, lesezeit, children, ctaText, related = [] }) {
@@ -114,6 +115,7 @@ export default function ArticleLayout({ kategorie, titel, untertitel, lesezeit, 
           </div>
           <span>© {new Date().getFullYear()} renditly</span>
         </div>
+        <div className="max-w-3xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
       </footer>
     </div>
   );

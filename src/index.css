@@ -1,3 +1,6 @@
+/* Plus Jakarta Sans selbst gehostet: keine Verbindung zu Google beim Seitenaufruf */
+@import '@fontsource-variable/plus-jakarta-sans/index.css';
+@import '@fontsource-variable/plus-jakarta-sans/wght-italic.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

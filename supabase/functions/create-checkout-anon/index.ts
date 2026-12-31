@@ -7,6 +7,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@13.6.0?target=deno';
+import { BESTELLHINWEIS } from '../_shared/abo.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
   apiVersion: '2023-10-16',
@@ -42,6 +43,8 @@ serve(async (req) => {
     const session = await stripe.checkout.sessions.create({
       line_items: [{ price: priceId, quantity: 1 }],
       mode: 'subscription',
+      // Hinweis direkt am Bestellbutton (Pflichtinformationen vor Vertragsschluss)
+      custom_text: { submit: { message: BESTELLHINWEIS } },
       billing_address_collection: 'auto',
       tax_id_collection: { enabled: true },
       success_url: 'https://www.renditly.de/app?checkout=success',

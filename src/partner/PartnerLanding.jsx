@@ -324,7 +324,7 @@ export default function PartnerLanding() {
           {inhalt}
         </div>
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 mt-6 text-xs text-gray-400">
-          {['Server in der EU', 'DSGVO-konform', 'Jederzeit kündbar'].map(t => (
+          {['Server in der EU', 'DSGVO-konform', 'Kein Abo zum Testen'].map(t => (
             <span key={t} className="flex items-center gap-1"><Check size={13} className="text-emerald-500" />{t}</span>
           ))}
         </div>

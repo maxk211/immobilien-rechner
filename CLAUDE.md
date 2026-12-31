@@ -5,7 +5,7 @@ Mieterverwaltung) für deutsche Vermieter/Investoren.
 
 ## Stack
 
-- **Frontend**: React 18 + Vite 5, Tailwind CSS, lucide-react (Icons),
+- **Frontend**: React 18 + Vite 8 (Node 22), Tailwind CSS, lucide-react (Icons),
   recharts (Charts), react-hot-toast. Kein React Router — Multi-Page-Setup
   über Vite `rollupOptions.input` (siehe `vite.config.js`), jede Marketing-/
   SEO-Seite (Rechner, Städte, Vergleiche, Ratgeber) ist eine eigene
@@ -37,9 +37,11 @@ Mieterverwaltung) für deutsche Vermieter/Investoren.
   all-inkl.com/neue Medien Münnich SMTP-Infrastruktur via denomailer aus
   Supabase Edge Functions — kein separater E-Mail-Anbieter.
 
-- **Analytics**: GA4 (`G-K3VNNVZPS7`) mit Google Consent Mode v2, eigener
-  vanilla-JS Cookie-Consent-Banner (`public/consent-banner.js`), Consent
-  standardmäßig verweigert bis Nutzer zustimmt.
+- **Analytics**: GA4 (`G-K3VNNVZPS7`) wird ausschließlich von
+  `public/consent-banner.js` nach "Akzeptieren" geladen. Kein gtag-Snippet in
+  HTML-Dateien und keine externen Schriften/Bilder einbauen: ohne Zustimmung
+  darf keine Verbindung zu Dritten entstehen. Widerruf über
+  `window.renditlyCookieEinstellungen()` (Footer-Link).
   Zusätzlich Minilytics (selbst gehostet, `minilytics.hs24.workers.dev`,
   Website-ID `6i07223c6m6y331y`): wird von `consent-banner.js` erst nach
   "Akzeptieren" geladen. Besucher-IDs gehen über den Request-Body an
@@ -48,10 +50,15 @@ Mieterverwaltung) für deutsche Vermieter/Investoren.
 
 ## Rechtliches
 
-`src/components/ImpressumDatenschutz.jsx` listet die Auftragsverarbeiter
-(aktuell: Supabase, Vercel, all-inkl.com). Bei Änderung des Stacks
-(Hosting-Wechsel, neuer Dienstleister) dieses Dokument UND das Stand-Datum
-mit aktualisieren — es ist ein rechtlich relevantes Dokument (DSGVO).
+- **Datenschutz** steht nur auf `/privacy` (`src/trust/TrustPages.jsx`), dazu die
+  Kurzfassungen in `privacy.html` und `scripts/generate-markdown.js`. Neuer
+  Dienstleister → alle drei plus Stand-Datum anpassen.
+- **AGB/Widerrufsbelehrung**: eine Quelle, `supabase/functions/_shared/rechtstexte.ts`
+  (Seiten `/agb`, `/widerruf` und Bestellbestätigung per Mail).
+- **Kündigen/Widerrufen** (§ 312k, § 356a BGB): `/kuendigen`, `/widerruf` ohne Login,
+  Function `vertrag-erklaerung`, Tabelle `vertragserklaerungen`. Beschriftungen der
+  Schaltflächen sind gesetzlich vorgegeben, nicht umformulieren. Jede Seite braucht
+  `ImpressumDatenschutzLinks` im Footer.
 
 ## SEO-Infrastruktur
 

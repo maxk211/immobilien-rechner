@@ -14,7 +14,7 @@ const stumm = console.log; const leise = async (fn) => { console.log = () => {};
 const w = {}; // Zustand („Welt“) je Testfall
 globalThis.__w = w;
 const STARTER = 'price_1TrO4kAgxhdShtqv66hFPJL9', STANDARD = 'price_1TrO51AgxhdShtqvT6Ap9FLZ', PRO = 'price_1TrO5DAgxhdShtqvULJ8EUHi';
-const neu = () => Object.assign(w, { abos: {}, kunden: {}, zeilen: [], nutzer: [], mails: [], otp: 0, checkouts: 0, portale: [], konfigs: [], smtpKaputt: false, otpKaputt: false, dbKaputt: false, flowKaputt: false, ich: null });
+const neu = () => Object.assign(w, { abos: {}, kunden: {}, zeilen: [], erklaerungen: [], speichernKaputt: false, abosProKunde: null, nutzer: [], mails: [], otp: 0, checkouts: 0, portale: [], konfigs: [], smtpKaputt: false, otpKaputt: false, dbKaputt: false, flowKaputt: false, ich: null });
 const abo = (id, o = {}) => (w.abos[id] = { id, status: 'active', created: 100, customer: 'cus_1', metadata: {}, cancel_at_period_end: false, current_period_start: 1.7e9, current_period_end: 1.9e9, items: { data: [{ id: 'si_' + id, price: { id: o.preis || STANDARD, metadata: {} } }] }, ...o });
 
 class Stripe {
@@ -36,8 +36,19 @@ class Stripe {
     sessions: { create: async (p) => { if (p.flow_data && w.flowKaputt) throw new Error('flow'); w.portale.push(p); return { url: p.flow_data ? 'https://portal/wechsel' : 'https://portal' }; } },
   };
 }
+const erklaerungsTabelle = () => {
+  let satz = null, aend = null, email = null, id = null;
+  const q = {
+    select: () => q, gte: () => q, eq: (s, v) => { if (s === 'email') email = v; else id = v; return q; },
+    insert: (x) => { satz = x; return q; }, update: (x) => { aend = x; return q; },
+    single: async () => { if (w.speichernKaputt) return { data: null, error: { message: 'DB' } }; w.erklaerungen.push({ id: w.erklaerungen.length + 1, ...satz }); return { data: { id: w.erklaerungen.length }, error: null }; },
+    then: (res) => { if (aend) Object.assign(w.erklaerungen.find(e => e.id === id), aend); res({ count: w.erklaerungen.filter(e => e.email === email).length, error: null }); },
+  };
+  return q;
+};
 const createClient = () => ({
-  from: () => {
+  from: (tabelle) => {
+    if (tabelle === 'vertragserklaerungen') return erklaerungsTabelle();
     let filter = [], op = null, werte;
     const q = {
       select: () => q, eq: (s, v) => { filter.push([s, v]); return q; },
@@ -111,7 +122,10 @@ gleich([await webhook('checkout.session.completed', kauf()), w.mails.length], [5
 
 neu(); abo('sub_1', { metadata: { supabase_user_id: 'u9' } });
 await webhook('checkout.session.completed', kauf({ metadata: { supabase_user_id: 'u9' } }));
-gleich([w.zeilen[0]?.user_id, w.nutzer.length, w.mails.length], ['u9', 0, 0], 'Kauf mit Login: direkt zugeordnet, keine Login-Mail');
+gleich([w.zeilen[0]?.user_id, w.nutzer.length, w.mails.length, w.mails[0]?.html.includes('Bei renditly einloggen')], ['u9', 0, 1, false], 'Kauf mit Login: direkt zugeordnet, Bestätigung ohne Login-Link');
+gleich(['Widerrufsbelehrung', 'Muster-Widerrufsformular', 'Allgemeine Geschäftsbedingungen', 'sub_1'].filter(t => !w.mails[0].html.includes(t)), [], 'Bestellbestätigung enthält Vertrag, Belehrung und AGB');
+neu(); abo('sub_1', { metadata: { supabase_user_id: 'u9' } }); w.smtpKaputt = true;
+gleich([await webhook('checkout.session.completed', kauf({ metadata: { supabase_user_id: 'u9' } })), w.zeilen[0]?.plan], [200, 'standard'], 'Kauf mit Login: Mailausfall blockiert die Freischaltung nicht');
 
 neu(); abo('sub_1', { status: 'incomplete', metadata: { supabase_user_id: 'u9' } }); w.zeilen = [{ user_id: 'u9', status: 'trial', plan: 'trial' }];
 await webhook('customer.subscription.created', { id: 'sub_1' });
@@ -144,6 +158,43 @@ gleich((await antwort({ priceId: PRO }))[1].url, 'https://portal/wechsel', 'beza
 w.kunden.cus_1.metadata = {};
 gleich((await antwort({ priceId: PRO }))[1].url, 'https://checkout', 'fremder Stripe-Kunde mit gleicher E-Mail bleibt unzugänglich');
 
+// ── Kündigen und Widerrufen ──
+const erklaerungRoh = await lade('vertrag-erklaerung');
+const erklaere = async (b) => { const r = await erklaerungRoh(b); return [r.status, await r.json()]; };
+const wer = { name: 'Max Muster', email: 'Kunde@B.de', vertrag: 'Standard' };
+const mitAbo = (o) => { neu(); w.kunden.cus_1 = { id: 'cus_1', email: 'kunde@b.de' }; return abo('sub_1', o); };
+const TAG = 86400, jetztS = Math.floor(Date.now() / 1000);
+
+mitAbo({ current_period_end: jetztS + 10 * TAG });
+let [st, an] = await erklaere({ art: 'kuendigung', kuendigungsart: 'ordentlich', ...wer });
+gleich([st, w.abos.sub_1.cancel_at_period_end, w.erklaerungen[0]?.erledigt, w.erklaerungen[0]?.bestaetigung_verschickt, w.mails.length], [200, true, true, true, 2], 'Kündigung: Abo läuft aus, gespeichert, Kunde und Team informiert');
+gleich([w.mails[0].to, /Eingegangen am: \d\d\.\d\d\.\d{4}, \d\d:\d\d:\d\d Uhr/.test(w.mails[0].content), /endet am/.test(w.mails[0].content)], ['kunde@b.de', true, true], 'Bestätigung mit Datum, Uhrzeit und Vertragsende');
+const bekannt = Object.keys(an).sort();
+neu(); [st, an] = await erklaere({ art: 'kuendigung', ...wer });
+gleich([st, Object.keys(an).sort(), /endet am|Abo gefunden|sub_/.test(JSON.stringify(an)), /ZU ERLEDIGEN/.test(w.mails[1].subject)], [200, bekannt, false, true], 'unbekannte Adresse: gleiche Antwort, Team kümmert sich');
+
+mitAbo(); await erklaere({ art: 'widerruf', ...wer });
+gleich([w.abos.sub_1.cancel_at_period_end, w.mails.length, /ZU ERLEDIGEN: Widerruf/.test(w.mails[1].subject), w.erklaerungen[0].erledigt], [false, 2, true, false], 'Widerruf: Team erledigt Erstattung');
+mitAbo(); gleich((await erklaere({ art: 'kuendigung', kuendigungsart: 'ausserordentlich', ...wer }))[0], 400, 'fristlos ohne Grund wird nachgefragt');
+await erklaere({ art: 'kuendigung', kuendigungsart: 'ausserordentlich', grund: 'Ausfall', ...wer });
+gleich([w.abos.sub_1.cancel_at_period_end, w.mails[0].content.includes('Grund: Ausfall')], [false, true], 'fristlos: nicht automatisch');
+gleich((await erklaere({ art: 'widerruf', name: 'x', email: 'a@b.de, c@d.de' }))[0], 400, 'mehrere Empfänger werden abgelehnt');
+
+const jahr = (start) => mitAbo({ start_date: start, current_period_start: jetztS - 60 * TAG, current_period_end: jetztS + 305 * TAG, items: { data: [{ id: 'si', price: { id: STANDARD, metadata: {}, recurring: { interval: 'year' } } }] } });
+jahr(jetztS - 60 * TAG); await erklaere({ art: 'kuendigung', ...wer });
+gleich([w.abos.sub_1.cancel_at_period_end, w.abos.sub_1.cancel_at], [true, undefined], 'erstes Jahr: Ende der Laufzeit');
+jahr(jetztS - 425 * TAG); await erklaere({ art: 'kuendigung', ...wer });
+gleich([w.abos.sub_1.cancel_at_period_end, w.abos.sub_1.cancel_at > jetztS + 27 * TAG && w.abos.sub_1.cancel_at < jetztS + 32 * TAG, /anteilige Erstattung/.test(w.mails[1].content)], [false, true, true], 'verlängertes Jahr: ein Monat Frist');
+
+mitAbo(); abo('sub_2'); await erklaere({ art: 'kuendigung', ...wer });
+gleich([w.abos.sub_1.cancel_at_period_end, w.abos.sub_2.cancel_at_period_end], [false, false], 'mehrere Abos: nichts automatisch');
+mitAbo(); w.smtpKaputt = true; [st, an] = await erklaere({ art: 'widerruf', ...wer });
+gleich([st, an.mailOk, w.erklaerungen.length], [200, false, 1], 'Mail aus: gespeichert, Kunde soll selbst sichern');
+w.speichernKaputt = true; gleich((await erklaere({ art: 'widerruf', ...wer }))[0], 500, 'nichts angekommen: Fehler statt falscher Bestätigung');
+mitAbo(); for (let i = 0; i < 8; i++) await erklaere({ art: 'widerruf', ...wer });
+gleich([w.mails.filter(m => m.to === 'kunde@b.de').length, w.erklaerungen.length], [5, 8], 'höchstens fünf Bestätigungen pro Tag');
+
+gleich(/deploy vertrag-erklaerung --no-verify-jwt/.test(readFileSync('.github/workflows/supabase-deploy.yml', 'utf8')), true, 'Kündigen/Widerrufen ohne Login erreichbar');
 gleich(/deploy stripe-webhook --no-verify-jwt/.test(readFileSync('.github/workflows/supabase-deploy.yml', 'utf8')), true, 'Webhook wird ohne JWT-Pflicht deployt');
 
 console.log(fehler ? `Edge Functions: ${fehler} Fehler, ${ok} ok` : `Edge Functions: alle ${ok} Prüfungen grün`);

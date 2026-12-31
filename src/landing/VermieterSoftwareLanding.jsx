@@ -22,8 +22,8 @@ const FAQ = [
   { q: 'Für wen ist renditly geeignet?', a: 'Für private Vermieter mit einer einzelnen Wohnung genauso wie für Investoren mit mehreren Objekten, Mehrfamilienhäusern oder untervermieteten Wohnungen. Die Tarife richten sich nur nach der Zahl deiner Immobilien.' },
   { q: 'Was kostet renditly nach der Testphase?', a: 'Starter 4,99 € im Monat für 1 Immobilie, Standard 12,49 € für bis zu 10 Immobilien, Pro 24,99 € für unbegrenzt viele inklusive Prioritäts-Support. Jährlich rund 20 % günstiger. Alle Tarife enthalten alle Funktionen.' },
   { q: 'Ersetzt renditly meinen Steuerberater?', a: 'Nein. renditly bereitet die Zahlen (AfA, Werbungskosten, Schuldzinsen) sauber auf und exportiert sie als PDF oder Excel für deinen Steuerberater — die steuerliche Beratung bleibt bei ihm.' },
-  { q: 'Kann ich jederzeit kündigen?', a: 'Ja, alle Tarife sind monatlich kündbar, ohne Mindestlaufzeit.' },
-  { q: 'Wo werden meine Daten gespeichert?', a: 'Verschlüsselt auf Servern in der EU, DSGVO-konform. Kein anderer Nutzer und auch wir als Betreiber sehen deine Immobilien nicht.' },
+  { q: 'Kann ich jederzeit kündigen?', a: 'Ja. Bei monatlicher Zahlung kündigst du jederzeit zum Ende des bezahlten Monats. Bei jährlicher Zahlung sparst du 20 %, der Vertrag läuft dafür zunächst ein Jahr. Danach kannst du jederzeit mit einem Monat Frist kündigen. Kündigen geht online und ohne Login.' },
+  { q: 'Wo werden meine Daten gespeichert?', a: 'Verschlüsselt auf Servern in der EU, DSGVO-konform. Kein anderer Nutzer sieht deine Immobilien.' },
 ];
 
 function CTA({ children = '90 Tage kostenlos testen', hell = false, className = '' }) {

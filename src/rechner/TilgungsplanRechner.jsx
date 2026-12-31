@@ -1,3 +1,4 @@
+import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
 import { useState, useMemo } from 'react';
 import ZahlFeld from '../components/ZahlFeld';
 import FloatingCTA from '../components/FloatingCTA';
@@ -224,6 +225,7 @@ export default function TilgungsplanRechner() {
           </div>
           <span>© {new Date().getFullYear()} renditly</span>
         </div>
+        <div className="max-w-4xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
       </footer>
     </div>
   );

@@ -46,7 +46,7 @@ export const FAQS = [
   },
   {
     q: 'Kann jemand mein Vermögen oder meine Immobilien sehen?',
-    a: 'Nein — absolut nicht. Jeder Account ist vollständig isoliert. Weder andere Nutzer noch wir als Betreiber können sehen, welche Immobilien du hast, was sie wert sind oder wie dein Cashflow aussieht. Die Datenbank erzwingt das technisch über Row Level Security.',
+    a: 'Andere Nutzer nicht: Jeder Account ist getrennt, das erzwingt die Datenbank über Row Level Security. Wir als Betreiber haben technisch Zugang zur Datenbank, nutzen ihn aber nur, wenn es für Betrieb, Sicherheit oder deine Support-Anfrage nötig ist. Wir verkaufen deine Daten nicht.',
   },
   {
     q: 'Sind meine Finanzdaten sicher gespeichert?',
@@ -78,9 +78,9 @@ const SICHERHEIT = [
   { icon: ShieldCheck, titel: 'Vollständige Datenisolierung', text: 'Jeder Account ist technisch komplett getrennt — auf Datenbankebene erzwungen, nicht nur durch Passwörter.' },
   { icon: Building2, titel: 'Row Level Security', text: 'Der gleiche Mechanismus, den Banken für Kontentrennung nutzen. Ein fremder Link zeigt nur eine leere Seite.' },
   { icon: Globe, titel: 'EU-Server, verschlüsselt', text: 'Daten verschlüsselt in der EU (PostgreSQL), Verbindung immer per TLS.' },
-  { icon: Eye, titel: 'Kein Einblick durch uns', text: 'Auch wir als Betreiber sehen nicht, welche Immobilien du hast oder was sie wert sind.' },
+  { icon: Eye, titel: 'Zugriff nur, wenn nötig', text: 'Wir greifen nur auf deine Daten zu, wenn es für Betrieb, Sicherheit oder deine Support-Anfrage nötig ist.' },
   { icon: Key, titel: 'Deine Daten gehören dir', text: 'Jederzeit exportieren oder den Account löschen — auf Wunsch werden alle Daten entfernt.' },
-  { icon: BellOff, titel: 'Keine Werbung, kein Datenverkauf', text: 'Keine Weitergabe an Dritte, keine Verhaltensanalyse, kein Remarketing.' },
+  { icon: BellOff, titel: 'Keine Werbung, kein Datenverkauf', text: 'Wir verkaufen deine Daten nicht und schalten keine Werbung. Statistik läuft nur, wenn du zustimmst.' },
 ];
 
 const TOOLS = [
@@ -185,7 +185,7 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
               </a>
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-2 mt-6 text-sm text-white/60">
-              {['Keine Kreditkarte', 'Alle Funktionen', 'Jederzeit kündbar'].map(t => (
+              {['Keine Kreditkarte', 'Alle Funktionen', 'Kein Abo zum Testen'].map(t => (
                 <span key={t} className="flex items-center gap-1.5"><Check size={15} className="text-emerald-400" />{t}</span>
               ))}
             </div>
@@ -331,8 +331,8 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
             <div className="inline-flex items-center gap-2 bg-emerald-400/10 border border-emerald-400/30 rounded-full px-3 py-1 text-xs font-semibold text-emerald-300 mb-4">
               <Lock size={13} /> Deine Daten — nur für dich
             </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Niemand sieht dein Vermögen außer dir</h2>
-            <p className="text-white/60 mt-3">Immobilienvermögen ist Privatsache. Kein anderer Nutzer — und auch wir als Betreiber nicht — bekommt Einblick in deine Daten.</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">Dein Vermögen bleibt deine Sache</h2>
+            <p className="text-white/60 mt-3">Immobilienvermögen ist Privatsache. Kein anderer Nutzer bekommt Einblick in deine Daten.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {SICHERHEIT.map(s => {
@@ -427,10 +427,8 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
           </div>
         </div>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex justify-center mt-6 pt-6 border-t border-white/10">
-          <a href="https://www.producthunt.com/products/renditly-de/reviews/new?utm_source=badge-renditly-de&utm_medium=badge" target="_blank" rel="noopener noreferrer">
-            <img src="https://api.producthunt.com/widgets/embed-image/v1/product_review.svg?product_id=1289958&theme=light"
-              alt="renditly.de - Cashflow, Wertentwicklung & Mieter für deutsche Vermieter | Product Hunt"
-              style={{ width: 250, height: 54 }} width="250" height="54" loading="lazy" />
+          <a href="https://www.producthunt.com/products/renditly-de" target="_blank" rel="noopener noreferrer" className="text-xs text-white/50 hover:text-white hover:underline">
+            renditly auf Product Hunt bewerten
           </a>
         </div>
       </footer>

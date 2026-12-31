@@ -41,7 +41,7 @@ const KATEGORIEN = [
       },
       {
         q: 'Kann ich jederzeit kündigen?',
-        a: 'Ja, alle Tarife sind monatlich kündbar, keine Mindestlaufzeit. Bei jährlicher Zahlung sparst du zusätzlich 20 %.',
+        a: 'Ja. Bei monatlicher Zahlung kündigst du jederzeit zum Ende des bezahlten Monats. Bei jährlicher Zahlung sparst du 20 %, der Vertrag läuft dafür zunächst ein Jahr. Danach kannst du jederzeit mit einem Monat Frist kündigen. Kündigen geht online und ohne Login.',
       },
       {
         q: 'Was passiert mit meinen Daten, wenn ich kündige?',

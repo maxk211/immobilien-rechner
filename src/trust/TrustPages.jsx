@@ -40,7 +40,7 @@ const Footer = () => (
   </footer>
 );
 
-const Shell = ({ eyebrow, title, intro, children }) => (
+export const Shell = ({ eyebrow, title, intro, children }) => (
   <div className="min-h-screen bg-slate-50 font-sans">
     <Nav />
     <header className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white py-12 sm:py-16">
@@ -52,7 +52,7 @@ const Shell = ({ eyebrow, title, intro, children }) => (
         {intro && <p className="text-slate-300 text-base sm:text-lg max-w-xl mx-auto">{intro}</p>}
       </div>
     </header>
-    <main className="max-w-3xl mx-auto px-4 py-10 sm:py-14 prose prose-slate max-w-none">
+    <main className="max-w-3xl mx-auto px-4 py-10 sm:py-14 text-slate-600 leading-relaxed [&>h2]:text-xl [&>h2]:font-bold [&>h2]:text-slate-900 [&>h2]:mt-8 [&>h2]:mb-2 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&_a]:text-indigo-600 [&_a]:underline">
       {children}
     </main>
     <Footer />
@@ -129,7 +129,7 @@ export function ContactPage() {
 
 export function PrivacyPage() {
   return (
-    <Shell eyebrow="Datenschutz" title="Privacy Policy / Datenschutzerklärung" intro="Gemäß DSGVO (EU) 2016/679 · Stand: 25. Oktober 2026">
+    <Shell eyebrow="Datenschutz" title="Privacy Policy / Datenschutzerklärung" intro="Gemäß DSGVO (EU) 2016/679 · Stand: 31. Dezember 2026">
       <h2>1. Verantwortlicher</h2>
       <p>
         {FIRMA}
@@ -154,6 +154,19 @@ export function PrivacyPage() {
         Informationen übermittelt (IP-Adresse, Browser-Typ, Zeitpunkt des Zugriffs). Diese werden nicht
         personenbezogen ausgewertet.
       </p>
+      <p>
+        <strong>Vertrags- und Zahlungsdaten:</strong> Bei einem kostenpflichtigen Abo verarbeiten wir Tarif, Laufzeit,
+        Zahlungsstatus und Rechnungsangaben. Kartendaten sehen und speichern wir nicht, die erfasst nur Stripe.
+      </p>
+      <p>
+        <strong>Kündigung und Widerruf:</strong> Nutzt du die Formulare dafür, speichern wir Name, E-Mail-Adresse, Vertrag,
+        Inhalt sowie Datum und Uhrzeit des Eingangs, um deine Erklärung zu bearbeiten, zu bestätigen und nachzuweisen
+        (Art. 6 Abs. 1 lit. b, c und f DSGVO).
+      </p>
+      <p>
+        <strong>Zugriff durch uns:</strong> Als Betreiber haben wir technisch Zugang zur Datenbank. Wir nutzen ihn nur, wenn
+        es für Betrieb, Sicherheit oder die Bearbeitung deiner Anfrage nötig ist.
+      </p>
 
       <h2>3. Rechtsgrundlage der Verarbeitung</h2>
       <p>
@@ -162,10 +175,10 @@ export function PrivacyPage() {
         technischen Betrieb des Dienstes.
       </p>
 
-      <h2>4. Auftragsverarbeiter</h2>
+      <h2>4. Dienstleister und Empfänger</h2>
       <p>
         <strong>Supabase, Inc.</strong> (Authentifizierung &amp; Datenbank, San Francisco, USA; Datenbank gehostet in
-        der EU-West-Region Frankfurt; Datenübertragung auf Grundlage der EU-Standardvertragsklauseln gemäß Art. 46
+        der EU; Datenübertragung auf Grundlage der EU-Standardvertragsklauseln gemäß Art. 46
         DSGVO). Datenschutzrichtlinie: <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">supabase.com/privacy</a>
       </p>
       <p>
@@ -184,12 +197,27 @@ export function PrivacyPage() {
         <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">cloudflare.com/privacypolicy</a>
       </p>
 
+      <p>
+        <strong>Stripe Payments Europe, Limited</strong> (Dublin, Irland) für Bezahlung und Abo-Verwaltung. Beim Kauf wirst
+        du auf eine Seite von Stripe geleitet. Stripe verarbeitet dort unter anderem Name, E-Mail-Adresse,
+        Rechnungsadresse, Zahlungsdaten und technische Daten, teils als eigener Verantwortlicher, zum Beispiel zur
+        Betrugsvermeidung. Eine Übermittlung an Stripe in den USA ist möglich. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b
+        DSGVO. Datenschutzerklärung:{' '}
+        <a href="https://stripe.com/de/privacy" target="_blank" rel="noopener noreferrer">stripe.com/de/privacy</a>
+      </p>
+      <p>
+        <strong>komoot GmbH</strong> (Potsdam, Deutschland) für die Adresssuche „Photon“. Wenn du in der App eine Adresse
+        eintippst, werden der eingegebene Text und deine IP-Adresse an photon.komoot.io übertragen, um Vorschläge und das
+        Bundesland zu ermitteln. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b DSGVO.
+      </p>
+
       <h2>5. Cookies, lokaler Speicher &amp; Google Analytics</h2>
       <p>
         Für die Aufrechterhaltung deiner Anmeldesitzung setzt Supabase einen technisch notwendigen Session-Token
         (localStorage). Zusätzlich nutzen wir Google Analytics 4 (Google Ireland Limited) zur statistischen Auswertung
-        der Websitenutzung — aktiviert erst nach deiner Zustimmung im Cookie-Banner (Google Consent Mode v2),
-        Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO. Datenschutzrichtlinie:{' '}
+        der Websitenutzung. Google Analytics wird erst geladen, wenn du im Cookie-Banner zustimmst, vorher besteht keine
+        Verbindung zu Google. Dabei können Daten in die USA übertragen werden. Rechtsgrundlage ist Art. 6 Abs. 1 lit. a
+        DSGVO und § 25 Abs. 1 TDDDG. Datenschutzrichtlinie:{' '}
         <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">policies.google.com/privacy</a>
       </p>
       <p>
@@ -197,14 +225,20 @@ export function PrivacyPage() {
         zwei Cookies (ml_vid, 12 Monate; ml_sid, 30 Minuten), um wiederkehrende Besuche und deren Herkunft zu
         erkennen. Bei angemeldeten Nutzern wird der Besuch mit Nutzer-ID und E-Mail-Adresse verknüpft; beim
         Abo-Abschluss wird die Besucher-ID an Stripe übermittelt, um den Kauf dem Besuch zuzuordnen.
-        Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO.
+        Rechtsgrundlage Art. 6 Abs. 1 lit. a DSGVO und § 25 Abs. 1 TDDDG.
+      </p>
+      <p>
+        Du kannst deine Einwilligung jederzeit über{' '}
+        <button type="button" className="text-indigo-600 underline" onClick={() => window.renditlyCookieEinstellungen?.()}>Cookie-Einstellungen</button>{' '}
+        widerrufen, auch unten auf jeder Seite.
       </p>
 
       <h2>6. Speicherdauer</h2>
       <p>
         Deine Daten werden so lange gespeichert, wie dein Konto aktiv ist. Bei Konto-Löschung werden alle
         personenbezogenen Daten innerhalb von 30 Tagen gelöscht. Technische Protokolldaten werden nach spätestens 90
-        Tagen gelöscht.
+        Tagen gelöscht. Rechnungs- und Vertragsunterlagen bewahren wir so lange auf, wie es das Handels- und Steuerrecht
+        vorschreibt.
       </p>
 
       <h2>7. Deine Rechte</h2>
@@ -222,7 +256,7 @@ export function PrivacyPage() {
       </p>
 
       <h2>9. Änderungen dieser Erklärung</h2>
-      <p>Wir behalten uns vor, diese Datenschutzerklärung bei Bedarf anzupassen. Stand: 25. Oktober 2026.</p>
+      <p>Wir behalten uns vor, diese Datenschutzerklärung bei Bedarf anzupassen. Stand: 31. Dezember 2026.</p>
     </Shell>
   );
 }

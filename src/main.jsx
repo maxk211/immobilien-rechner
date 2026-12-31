@@ -20,6 +20,9 @@ const HilfeCenter = lazy(() => import('./hilfe/HilfeCenter.jsx'))
 const AboutPage = lazy(() => import('./trust/TrustPages.jsx').then((m) => ({ default: m.AboutPage })))
 const ContactPage = lazy(() => import('./trust/TrustPages.jsx').then((m) => ({ default: m.ContactPage })))
 const PrivacyPage = lazy(() => import('./trust/TrustPages.jsx').then((m) => ({ default: m.PrivacyPage })))
+const AgbPage = lazy(() => import('./recht/RechtSeiten.jsx').then((m) => ({ default: m.AgbPage })))
+const KuendigenPage = lazy(() => import('./recht/RechtSeiten.jsx').then((m) => ({ default: m.KuendigenPage })))
+const WiderrufPage = lazy(() => import('./recht/RechtSeiten.jsx').then((m) => ({ default: m.WiderrufPage })))
 const ImmobilienLexikon = lazy(() => import('./glossar/ImmobilienLexikon.jsx'))
 const MietrenditeReport = lazy(() => import('./report/MietrenditeReport.jsx'))
 const MietrenditeGuide = lazy(() => import('./ratgeber/MietrenditeGuide.jsx'))
@@ -69,6 +72,9 @@ const ROUTES = {
   '/about': { Component: AboutPage },
   '/contact': { Component: ContactPage },
   '/privacy': { Component: PrivacyPage },
+  '/agb': { Component: AgbPage },
+  '/kuendigen': { Component: KuendigenPage },
+  '/widerruf': { Component: WiderrufPage },
   '/immobilien-lexikon': { Component: ImmobilienLexikon },
   '/mietrendite-report-2026': { Component: MietrenditeReport },
   '/ratgeber': { Component: RatgeberUebersicht },
