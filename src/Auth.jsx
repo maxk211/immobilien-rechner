@@ -1,26 +1,20 @@
-import { useState, useEffect } from 'react';
-import { supabase } from './supabaseClient';
+import { useState } from 'react';
+import { supabase, linkUngueltig } from './supabaseClient';
 import { Home, Check } from 'lucide-react';
 import { partnerMetadaten } from './utils/partner';
 
-export default function Auth() {
+// resetModus: Nutzer kam über den Link aus der Passwort-Mail (App.jsx) und ist dadurch schon
+// angemeldet — hier vergibt er das neue Passwort, danach geht es mit onResetFertig in die App.
+export default function Auth({ resetModus = false, onResetFertig }) {
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLogin, setIsLogin] = useState(true);
-  const [isResetMode, setIsResetMode] = useState(false);
+  const isResetMode = resetModus;
   const [message, setMessage] = useState(null);
-  const [error, setError] = useState(null);
-
-  // Prüfe ob User über Password-Reset-Link kommt
-  useEffect(() => {
-    const hashParams = new URLSearchParams(window.location.hash.substring(1));
-    const type = hashParams.get('type');
-
-    if (type === 'recovery') {
-      setIsResetMode(true);
-    }
-  }, []);
+  const [error, setError] = useState(linkUngueltig && !resetModus
+    ? 'Dieser Link ist abgelaufen oder wurde schon benutzt. Gib deine E-Mail-Adresse ein und klicke auf „Passwort vergessen?“, um einen neuen zu bekommen.'
+    : null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,10 +29,7 @@ export default function Auth() {
           password: password
         });
         if (error) throw error;
-        setMessage('Passwort erfolgreich geändert! Du wirst eingeloggt...');
-        setIsResetMode(false);
-        // Clear URL hash
-        window.history.replaceState(null, '', window.location.pathname);
+        onResetFertig?.();
       } else if (isLogin) {
         // Login
         const { error } = await supabase.auth.signInWithPassword({

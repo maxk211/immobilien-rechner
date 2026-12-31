@@ -68,6 +68,16 @@ function istEingaenge(immo, jahr) {
 const adresseText = (immo) => `${String(immo?.plz || '').trim()} ${String(immo?.adresse || '').trim()}`.replace(/\s+/g, ' ').trim();
 
 // ── Kaufimmobilien (Eigentumswohnung + Mehrfamilienhaus) ──────────────────────
+// Vermietete Stellplätze: eigene Einnahme neben der Wohnungsmiete (wie im Cashflow)
+export const stellplatzMonat = (immo) => {
+  const sp = immo?.stellplatz;
+  return sp?.vorhanden && sp?.istVermietet ? zahl(sp.monatlicheMiete) * (zahl(sp.anzahl) || 1) : 0;
+};
+
+// Eigener Anteil (0…1): bei GbR/Gemeinschaft der eingetragene Anteil, sonst alles
+export const eigentumsAnteil = (immo) => (immo?.eigentumsform === 'gbr' && !leer(immo.userAnteil)
+  ? Math.min(100, Math.max(0, zahl(immo.userAnteil))) / 100 : 1);
+
 export function kaufZeile(roh, jahr) {
   const immo = mfhAlsKostenObjekt(roh);
   const hinweise = [];
@@ -80,6 +90,8 @@ export function kaufZeile(roh, jahr) {
   const ichZahle = (feld) => (m) => (zahltIchAm(immo, feld, mitte(jahr, m)) ? 1 : 0);
 
   const miete = summeMonate(m => mieteImMonat(roh, jahr, m));
+  const stellplatz = stellplatzMonat(roh) * monate.length;
+  const anteil = eigentumsAnteil(roh);
   const nfK = nachforderungSteuerJahr(roh, jahr);
   const umlagen = !istMFH && modell === 'kaltmiete_nk' ? summeMonate(m => wertImMonat(immo, 'nebenkostenVomMieter', jahr, m)) : 0;
   const k = {
@@ -105,23 +117,31 @@ export function kaufZeile(roh, jahr) {
     const hausgeldJahr = summeMonate(m => wertImMonat(immo, 'hausgeld', jahr, m));
     k.hausgeld = zahl(hausgeldSteuerJahr(immo, jahr, hausgeldJahr, faktor).abziehbar);
   }
-  Object.keys(k).forEach(x => { if (!Number.isFinite(k[x])) { hinweise.push(`${x}: ungültiger Wert, mit 0 gerechnet`); k[x] = 0; } k[x] = r2(k[x]); });
+  Object.keys(k).forEach(x => { if (!Number.isFinite(k[x])) { hinweise.push(`${x}: ungültiger Wert, mit 0 gerechnet`); k[x] = 0; } });
+  // GbR/Gemeinschaft: alle Beträge mit dem eigenen Anteil, wie im Steuer-Reiter des Objekts
+  const objekt = { einnahmen: r2(miete + umlagen + stellplatz + zahl(nfK.einnahmen)), kosten: r2(Object.values(k).reduce((a, b) => a + r2(b), 0)) };
+  Object.keys(k).forEach(x => { k[x] = r2(k[x] * anteil); });
   const nichtErfasst = [];
   if (!(k.grundsteuer > 0)) nichtErfasst.push('grundsteuer');
   if (!(k.versicherung > 0)) nichtErfasst.push('versicherung');
   nichtErfasst.forEach(f => hinweise.push(`${f === 'grundsteuer' ? 'Grundsteuer' : 'Versicherung'} nicht erfasst`));
   if (monate.length && !(miete > 0) && !/leer|selbst|eigen/.test(String(immo.mietstatus || ''))) hinweise.push('Keine Miete hinterlegt');
-  const ist = istEingaenge(roh, jahr);
-  const rueckzahlungen = r2(zahl(nfK.einnahmen));
-  const soll = r2(miete + umlagen);
+  const istObjekt = istEingaenge(roh, jahr);
+  const ist = istObjekt == null ? null : r2(istObjekt * anteil);
+  const rueckzahlungen = r2(zahl(nfK.einnahmen) * anteil);
+  const m = { miete: r2(miete * anteil), umlagen: r2(umlagen * anteil), stellplatz: r2(stellplatz * anteil) };
+  const soll = r2(m.miete + m.umlagen);
+  const einnahmen = r2(soll + m.stellplatz + rueckzahlungen);
+  if (anteil !== 1) hinweise.push(`GbR/Gemeinschaft: Alle Beträge zeigen deinen Anteil von ${(anteil * 100).toLocaleString('de-DE')} %. Ganzes Objekt: Einnahmen ${objekt.einnahmen.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €, Werbungskosten ${objekt.kosten.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`);
   (nfK.ausfaelle || []).forEach(a => hinweise.push(`Nachforderung „${a.titel}“: ${a.name} zahlt ${a.betrag.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € nicht mehr (Ausfall)`));
-  if (ist != null && Math.abs(ist - soll) > Math.max(1, soll * 0.01)) hinweise.push(`Laut Mieteingängen eingegangen: ${ist.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (Soll ${soll.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €)`);
+  // Mieteingänge können die Stellplatzmiete enthalten oder nicht — beides ist in Ordnung
+  if (ist != null && [soll, soll + m.stellplatz].every(x => Math.abs(ist - x) > Math.max(1, x * 0.01))) hinweise.push(`Laut Mieteingängen eingegangen: ${ist.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (Soll ${soll.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €)`);
   const summeKosten = r2(Object.values(k).reduce((a, b) => a + b, 0));
   return {
     typ: 'kauf', name: immo.name || 'Unbenannt', adresse: adresseText(roh), monate: monate.length, zeitraum: zeitraumText(monate, jahr),
     mietmodell: modell, mieteLabel: modell === 'warmmiete' ? 'Mieteinnahmen inkl. Nebenkosten (Pauschalmiete)' : 'Kaltmiete',
-    miete: r2(miete), umlagen: r2(umlagen), rueckzahlungen, einnahmen: r2(soll + rueckzahlungen), ist,
-    kosten: k, summeKosten, ergebnis: r2(soll + rueckzahlungen - summeKosten), nichtErfasst, hinweise,
+    ...m, anteil, rueckzahlungen, einnahmen, ist,
+    kosten: k, summeKosten, ergebnis: r2(einnahmen - summeKosten), nichtErfasst, hinweise,
   };
 }
 
@@ -175,7 +195,7 @@ export function steuerJahresDaten(portfolio, jahr) {
   const summe = (liste, fn) => r2(liste.reduce((s, z) => s + fn(z), 0));
   const kostenSumme = (liste, key) => summe(liste, z => z.kosten[key] || 0);
   const kaufSummen = {
-    miete: summe(kauf, z => z.miete), umlagen: summe(kauf, z => z.umlagen), rueckzahlungen: summe(kauf, z => z.rueckzahlungen), einnahmen: summe(kauf, z => z.einnahmen),
+    miete: summe(kauf, z => z.miete), umlagen: summe(kauf, z => z.umlagen), stellplatz: summe(kauf, z => z.stellplatz), rueckzahlungen: summe(kauf, z => z.rueckzahlungen), einnahmen: summe(kauf, z => z.einnahmen),
     kosten: Object.fromEntries(['schuldzinsen', 'grundsteuer', 'versicherung', 'verwaltung', 'hausgeld', 'strom', 'internet', 'heizung', 'rundfunk', 'weitere', 'fahrtkosten', 'erhaltung', 'nachforderung'].map(k => [k, kostenSumme(kauf, k)])),
     summeKosten: summe(kauf, z => z.summeKosten), ergebnis: summe(kauf, z => z.ergebnis),
     warmmiete: kauf.some(z => z.mietmodell === 'warmmiete'),

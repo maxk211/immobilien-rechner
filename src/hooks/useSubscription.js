@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { toast } from 'react-hot-toast';
 import { supabase } from '../supabaseClient';
 import { PAYMENTS_LIVE, TRIAL_DAYS, PLANS, getMaxImmobilien, isFounderEmail } from '../config/payments';
 
@@ -154,8 +155,11 @@ export function useSubscription(session, portfolioCount = 0) {
 
       if (error) throw error;
       if (data?.url) window.location.href = data.url;
+      else if (data?.hinweis) toast(data.hinweis);
+      else throw new Error('Keine Checkout-Adresse erhalten');
     } catch (err) {
       console.error('Checkout Fehler:', err);
+      toast.error('Das hat leider nicht geklappt. Bitte versuche es gleich noch einmal.');
     }
   }, []);
 

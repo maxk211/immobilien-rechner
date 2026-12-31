@@ -35,6 +35,7 @@ import InfoHint from './InfoHint';
 import { DetailNavigation, ZurueckZumCockpit, KennzahlenZeile } from './DetailNavigation';
 import { phasenZeitraeume, finanzierungsStatus } from '../utils/finanzierung.js';
 import { beleihbarFrei, getBeleihungsgrenze } from '../utils/kapital.js';
+import { mieteingangFuerMonat } from '../utils/datum.js';
 import { uploadDokument, deleteDokument, getDokumentUrl } from '../supabaseClient';
 import {
   BarChart3, Wallet, Users, Wrench, Home, Landmark, MapPin, AlertTriangle,
@@ -535,9 +536,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
   // Generalisiert auf beliebigen Monat/Jahr, damit auch das 12-Monats-Grid im Cockpit
   // (Abschnitt 3.2) jeden einzelnen Monat direkt abhaken kann, nicht nur den aktuellen.
   const handleMieteAbhakenFuerMonat = (jahr, monatNr, betrag) => {
-    const tagImMonat = jahr === heute.getFullYear() && monatNr === heute.getMonth() + 1 ? heute.getDate() : 1;
-    const datumISO = new Date(jahr, monatNr - 1, tagImMonat).toISOString().split('T')[0];
-    const neuerEingang = { id: Date.now(), datum: datumISO, betrag, typ: 'kaltmiete', notiz: '' };
+    const neuerEingang = mieteingangFuerMonat(jahr, monatNr, betrag, heute);
     const neueParams = { ...params, mietEingaenge: [...(params.mietEingaenge || []), neuerEingang] };
     setParams(neueParams);
     const gesamtEK = (neueParams.ekFuerNebenkosten || 0) + (neueParams.ekFuerKaufpreis || 0);

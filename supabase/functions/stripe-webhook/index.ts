@@ -1,11 +1,16 @@
 // ─── Supabase Edge Function: stripe-webhook ──────────────────────────────────
 // Empfängt Events von Stripe und aktualisiert die subscriptions-Tabelle.
-// Bei anonymem Checkout: erstellt Supabase-User aus Stripe-E-Mail + sendet Magic Link.
+// Bei anonymem Checkout: erstellt Supabase-User aus Stripe-E-Mail + verschickt den Login-Link per E-Mail.
+//
+// Muss mit --no-verify-jwt deployt werden (siehe .github/workflows/supabase-deploy.yml):
+// Stripe schickt keinen Supabase-Login, geprüft wird die Stripe-Signatur.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@13.6.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+import { aboEintragen, userFuerAbo } from '../_shared/abo.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
   apiVersion: '2023-10-16',
@@ -16,16 +21,6 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_URL') ?? '',
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 );
-
-// Price ID → Plan-Name Mapping (Fallback falls Stripe Metadata fehlt)
-const PRICE_PLAN_MAP: Record<string, string> = {
-  'price_1TrO4kAgxhdShtqv66hFPJL9': 'starter',
-  'price_1TrO4tAgxhdShtqv3GY2EPsO': 'starter',
-  'price_1TrO51AgxhdShtqvT6Ap9FLZ': 'standard',
-  'price_1TrO57AgxhdShtqvSGMPwSPQ': 'standard',
-  'price_1TrO5DAgxhdShtqvULJ8EUHi': 'pro',
-  'price_1TrO5MAgxhdShtqvWWC3AQAa': 'pro',
-};
 
 serve(async (req) => {
   const signature = req.headers.get('stripe-signature');
@@ -49,56 +44,47 @@ serve(async (req) => {
         const session = event.data.object as Stripe.Checkout.Session;
         if (session.mode !== 'subscription') break;
 
-        // User-ID aus Metadata (Auth-Checkout) oder E-Mail (Anon-Checkout)
-        const metaUserId = session.metadata?.supabase_user_id
-          ?? (session.subscription_data as any)?.metadata?.supabase_user_id;
+        const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
 
-        const subscription = await stripe.subscriptions.retrieve(
-          session.subscription as string,
-          { expand: ['items.data.price'] }
-        );
-
+        // Eingeloggter Kauf: die Nutzer-ID steht an der Session bzw. am Abo
+        const metaUserId = session.metadata?.supabase_user_id ?? subscription.metadata?.supabase_user_id;
         if (metaUserId) {
-          // Eingeloggter User — direkt upserten
-          await upsertSubscription(metaUserId, session.customer as string, subscription);
-        } else {
-          // Anon-Checkout: User aus Stripe-E-Mail erstellen oder finden
-          const email = session.customer_details?.email;
-          if (!email) {
-            console.error('Kein E-Mail in checkout.session.completed');
-            break;
-          }
-          const userId = await getOrCreateUser(email);
-          if (userId) {
-            await upsertSubscription(userId, session.customer as string, subscription);
-            // Magic Link senden damit User sich einloggen kann
-            await sendMagicLink(email);
-          }
+          await aboEintragen({ stripe, supabase }, metaUserId, subscription);
+          if (subscription.metadata?.login_mail !== 'offen') break;
         }
+
+        // Kauf über die Startseite: Konto zur Stripe-E-Mail finden oder anlegen
+        const email = session.customer_details?.email?.trim().toLowerCase();
+        if (!email) throw new Error(`Keine E-Mail in checkout.session.completed (${session.id})`);
+        if (!metaUserId) {
+          const userId = await getOrCreateUser(email);
+          await aboEintragen({ stripe, supabase }, userId, subscription);
+          // Nutzer-ID am Abo merken — sonst lassen sich Verlängerungen nicht zuordnen
+          await stripe.subscriptions.update(subscription.id, { metadata: { supabase_user_id: userId, login_mail: 'offen' } });
+        }
+        await sendLoginLink(email);
+        // Stripe kann Ereignisse mehrfach zustellen: Mail nur einmal verschicken
+        await stripe.subscriptions.update(subscription.id, { metadata: { login_mail: 'gesendet' } });
         break;
       }
 
       case 'customer.subscription.created':
       case 'customer.subscription.updated': {
-        const subscription = event.data.object as Stripe.Subscription;
-        const userId = subscription.metadata?.supabase_user_id;
-
-        if (userId) {
-          const fullSub = await stripe.subscriptions.retrieve(
-            subscription.id,
-            { expand: ['items.data.price'] }
-          );
-          await upsertSubscription(userId, subscription.customer as string, fullSub);
-        }
+        // Aktuellen Stand holen: Ereignisse können verspätet oder in falscher Reihenfolge kommen
+        const subscription = await stripe.subscriptions.retrieve((event.data.object as Stripe.Subscription).id);
+        const userId = await userFuerAbo(supabase, subscription);
+        if (userId) await aboEintragen({ stripe, supabase }, userId, subscription);
+        // sonst: Kauf über die Startseite, checkout.session.completed legt das Konto an
         break;
       }
 
       case 'customer.subscription.deleted': {
         const subscription = event.data.object as Stripe.Subscription;
-        await supabase
+        const { error } = await supabase
           .from('subscriptions')
           .update({ status: 'canceled', plan: 'free', updated_at: new Date().toISOString() })
           .eq('stripe_subscription_id', subscription.id);
+        if (error) throw new Error(`Kündigung nicht gespeichert: ${error.message}`);
         break;
       }
 
@@ -117,93 +103,71 @@ serve(async (req) => {
 });
 
 // ─── Supabase User erstellen oder finden ─────────────────────────────────────
-async function getOrCreateUser(email: string): Promise<string | null> {
-  // Versuche User anzulegen (schlägt fehl wenn bereits vorhanden)
+async function getOrCreateUser(email: string): Promise<string> {
   const { data: createData, error: createError } = await supabase.auth.admin.createUser({
     email,
-    email_confirm: true, // E-Mail direkt bestätigt (Stripe hat sie schon verifiziert)
+    email_confirm: true, // Zugang gibt es nur über den Link an genau diese Adresse
   });
+  if (!createError && createData?.user?.id) return createData.user.id;
 
-  if (!createError && createData?.user?.id) {
-    console.log(`Neuer User erstellt: ${email} → ${createData.user.id}`);
-    return createData.user.id;
+  // User existiert bereits — alle Seiten durchsuchen
+  const perPage = 1000;
+  for (let page = 1; ; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error(`listUsers: ${error.message}`);
+    const gefunden = data.users.find((u: { email?: string }) => u.email?.toLowerCase() === email);
+    if (gefunden) return gefunden.id;
+    if (data.users.length < perPage) break;
   }
-
-  // User existiert bereits — per listUsers suchen
-  console.log(`User existiert bereits, suche: ${email}`);
-  const { data: { users }, error: listError } = await supabase.auth.admin.listUsers({
-    page: 1,
-    perPage: 1000,
-  });
-
-  if (listError) {
-    console.error('listUsers Fehler:', listError);
-    return null;
-  }
-
-  const existing = users?.find(u => u.email === email);
-  if (existing) {
-    console.log(`User gefunden: ${email} → ${existing.id}`);
-    return existing.id;
-  }
-
-  console.error(`User nicht gefunden und nicht erstellbar: ${email}`);
-  return null;
+  throw new Error(`Konto weder gefunden noch angelegt: ${createError?.message ?? 'unbekannt'}`);
 }
 
-// ─── Magic Link senden ────────────────────────────────────────────────────────
-async function sendMagicLink(email: string) {
-  const { error } = await supabase.auth.admin.generateLink({
-    type: 'magiclink',
-    email,
-    options: {
-      redirectTo: 'https://www.renditly.de/app?checkout=success',
-    },
-  });
+// ─── Login-Link per E-Mail ────────────────────────────────────────────────────
+// generateLink() erzeugt nur den Link und verschickt nichts — die Mail geht deshalb über
+// denselben SMTP-Zugang wie die Trial-Erinnerungen. Fällt SMTP aus, verschickt Supabase
+// den Link über die eigene Vorlage. Scheitert beides, wiederholt Stripe das Ereignis.
+const APP_URL = 'https://www.renditly.de/app';
 
-  if (error) {
-    console.error('Magic Link Fehler:', error);
-  } else {
-    console.log(`Magic Link gesendet an: ${email}`);
+async function sendLoginLink(email: string) {
+  try {
+    const { data, error } = await supabase.auth.admin.generateLink({ type: 'magiclink', email, options: { redirectTo: APP_URL } });
+    const link = data?.properties?.action_link;
+    if (error || !link) throw new Error(error?.message ?? 'kein Link erhalten');
+    await sendMail(email, link);
+  } catch (err) {
+    console.error('Login-Mail über SMTP fehlgeschlagen, versuche Supabase:', err);
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: APP_URL } });
+    if (error) throw new Error(`Login-Link nicht verschickt: ${error.message}`);
   }
 }
 
-// ─── Plan aus Subscription extrahieren ───────────────────────────────────────
-// WICHTIG: subscription.metadata.plan wird bewusst NICHT verwendet — dieses
-// Feld kann bei anonymen Checkouts (create-checkout-anon) vom Client frei
-// gesetzt werden (planKey) und wäre damit eine Rechte-Eskalation (z.B. Pro-
-// Plan mit Starter-Preis erkaufen). Die Plan-Zuordnung muss ausschließlich
-// aus serverseitig vertrauenswürdigen Quellen kommen: den Stripe-Preis-
-// Metadaten (im Dashboard gepflegt) oder der hart codierten PRICE_PLAN_MAP.
-function extractPlan(subscription: Stripe.Subscription): string {
-  const priceItem = subscription.items?.data?.[0];
-  if (!priceItem) return 'starter';
-  const price = priceItem.price as Stripe.Price;
-  if (price?.metadata?.plan) return price.metadata.plan;
-  if (price?.id && PRICE_PLAN_MAP[price.id]) return PRICE_PLAN_MAP[price.id];
-  return 'starter';
-}
+async function sendMail(email: string, link: string) {
+  const host = Deno.env.get('SMTP_HOST');
+  const port = Number(Deno.env.get('SMTP_PORT') || '587');
+  const user = Deno.env.get('SMTP_USER');
+  const pass = Deno.env.get('SMTP_PASS');
+  if (!host || !user || !pass) throw new Error('SMTP nicht konfiguriert');
 
-// ─── Subscription in Supabase upserten ───────────────────────────────────────
-async function upsertSubscription(
-  userId: string,
-  stripeCustomerId: string,
-  subscription: Stripe.Subscription
-) {
-  const plan = extractPlan(subscription);
-
-  const { error } = await supabase.from('subscriptions').upsert({
-    user_id:                userId,
-    stripe_customer_id:     stripeCustomerId,
-    stripe_subscription_id: subscription.id,
-    status:                 subscription.status,
-    plan,
-    current_period_start:   new Date(subscription.current_period_start * 1000).toISOString(),
-    current_period_end:     new Date(subscription.current_period_end   * 1000).toISOString(),
-    cancel_at_period_end:   subscription.cancel_at_period_end,
-    updated_at:             new Date().toISOString(),
-  }, { onConflict: 'user_id' });
-
-  if (error) console.error('Supabase upsert Fehler:', error);
-  else console.log(`Subscription aktualisiert: user=${userId} plan=${plan} status=${subscription.status}`);
+  const hinweis = `Der Link gilt nur einmal und nur kurze Zeit. Ist er abgelaufen, klicke auf ${APP_URL} auf „Passwort vergessen?“ und vergib ein eigenes Passwort. Damit meldest du dich auch künftig an.`;
+  const client = new SMTPClient({
+    connection: { hostname: host, port, tls: port === 465, auth: { username: user, password: pass } },
+  });
+  try {
+    await client.send({
+      from: Deno.env.get('SMTP_FROM') || user,
+      to: email,
+      subject: 'Dein Zugang zu renditly',
+      content: `Hallo,\n\ndanke für deinen Kauf. Dein Konto ist eingerichtet.\n\nBei renditly einloggen:\n${link}\n\n${hinweis}\n\nViele Grüße\nDein renditly-Team`,
+      html: `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 480px; margin: 0 auto; color: #1e293b;">
+      <p style="font-size: 15px; line-height: 1.6;">Hallo,</p>
+      <p style="font-size: 15px; line-height: 1.6;">danke für deinen Kauf. Dein Konto ist eingerichtet.</p>
+      <a href="${link.replace(/&/g, '&amp;')}" style="display: inline-block; margin: 16px 0; padding: 12px 24px; background: #6366f1; color: #ffffff; text-decoration: none; font-weight: 700; border-radius: 12px; font-size: 14px;">Bei renditly einloggen</a>
+      <p style="font-size: 13px; line-height: 1.6; color: #64748b;">${hinweis}</p>
+      <p style="font-size: 13px; line-height: 1.6; color: #64748b; margin-top: 24px;">Viele Grüße<br/>Dein renditly-Team</p>
+    </div>`,
+    });
+  } finally {
+    try { await client.close(); } catch { /* Verbindung war schon zu */ }
+  }
 }

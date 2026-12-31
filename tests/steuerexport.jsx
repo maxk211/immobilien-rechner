@@ -52,6 +52,24 @@ const amper2 = { ...amper, id: 'a2', name: 'Amper7.2', plz: '93059', adresse: 'A
 const D = steuerJahresDaten([fichten, wuerm, amper, amper2], 2025);
 pruefe(D.allgemein.some(h => /verschiedenen PLZ \(93057, 93059\)/.test(h)), 'Adresse: gleiche Straße mit zwei PLZ gemeldet');
 
+// 9 · Stellplatzmiete ist Einnahme (wie im Cashflow)
+const einfach = { id: 's', name: 'Park', immobilienTyp: 'kaufimmobilie', kaufdatum: '2025-07-01', kaufpreis: 200000, kaltmiete: 1000, grundsteuerMonat: 20, versicherungMonat: 10, mietAnpassungen: [], finanzierungsphasen: [], vollEigenfinanziert: true };
+const sp = { vorhanden: true, istVermietet: true, monatlicheMiete: 50, anzahl: 2 };
+const zs = kaufZeile({ ...einfach, stellplatz: sp }, 2025);
+gleich([zs.miete, zs.stellplatz, zs.einnahmen, zs.ergebnis], [6000, 600, 6600, 6600 - 180], 'Stellplatz nur für die Monate im Bestand');
+gleich(kaufZeile({ ...einfach, stellplatz: { ...sp, istVermietet: false } }, 2025).einnahmen, 6000, 'nicht vermieteter Stellplatz zählt nicht');
+gleich(kaufZeile({ ...einfach, stellplatz: { ...sp, vorhanden: false } }, 2025).einnahmen, 6000, 'ausgeschalteter Stellplatz zählt nicht');
+
+// 10 · GbR: eigener Anteil, mit Hinweis auf das ganze Objekt
+const zg = kaufZeile({ ...einfach, stellplatz: sp, eigentumsform: 'gbr', userAnteil: 50 }, 2025);
+gleich([zg.miete, zg.stellplatz, zg.einnahmen, zg.summeKosten, zg.ergebnis], [3000, 300, 3300, 90, 3210], 'GbR: halbe Beträge');
+pruefe(zg.hinweise.some(h => /Anteil von 50 %.*Einnahmen 6\.600,00 €.*Werbungskosten 180,00 €/.test(h)), 'GbR: Hinweis mit Werten des ganzen Objekts');
+gleich(kaufZeile({ ...einfach, eigentumsform: 'allein', userAnteil: 50 }, 2025).einnahmen, 6000, 'Alleineigentum ignoriert alten Anteil');
+const dg = erstelleSteuerDateien([{ ...einfach, stellplatz: sp, eigentumsform: 'gbr', userAnteil: 50 }], 2025, { XLSX, jsPDF });
+const blattK = XLSX.utils.sheet_to_json(dg.wb.Sheets.Kaufimmobilien);
+gleich([blattK[0].Stellplatz, blattK[0]['Einnahmen gesamt'], blattK[0].Ergebnis, blattK[1].Ergebnis], [300, 3300, 3210, 3210], 'Excel: Spalten passen zu den Überschriften');
+pruefe(XLSX.utils.sheet_to_json(dg.wb.Sheets['Übersicht'], { header: 1 }).some(r => /nur dein Anteil enthalten \(Park 50 %\)/.test(r[0] || '')), 'Excel-Übersicht nennt den Anteil');
+
 // Summen = Detailzeilen
 const s = (l, f) => Math.round(l.reduce((a, z) => a + f(z), 0) * 100) / 100;
 gleich(D.kaufSummen.einnahmen, s(D.kauf, z => z.einnahmen), 'Kauf: Summe Einnahmen = Details');

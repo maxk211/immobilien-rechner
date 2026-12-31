@@ -4,7 +4,7 @@ import { Home, AlertTriangle, ClipboardList, Upload, BarChart3, Download, Calcul
 import { Toaster, toast } from 'react-hot-toast';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, Area, AreaChart, ReferenceLine } from 'recharts';
 import { getXLSX, getJsPDF } from './utils/lazyLibs.js';
-import { supabase, loadImmobilien, saveImmobilie, deleteImmobilie, deleteDokument, loadMieter, saveMieter, deleteMieter, loadNKAbrechnungen, saveNKAbrechnung, deleteNKAbrechnung, loadKalkulationen, saveKalkulation, deleteKalkulation } from './supabaseClient';
+import { supabase, kommtVonPasswortReset, loadImmobilien, saveImmobilie, deleteImmobilie, deleteDokument, loadMieter, saveMieter, deleteMieter, loadNKAbrechnungen, saveNKAbrechnung, deleteNKAbrechnung, loadKalkulationen, saveKalkulation, deleteKalkulation } from './supabaseClient';
 import Auth from './Auth';
 import { anfangsFremdkapital, fremdkapitalGesamt } from './utils/darlehen.js';
 import { hausgeldSteuerJahr, erhaltungsaufwandJahr } from './utils/sonderumlage.js';
@@ -66,6 +66,9 @@ function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [portfolio, setPortfolio] = useState([]);
+  const [passwortReset, setPasswortReset] = useState(kommtVonPasswortReset);
+  // Einmal beim Start gelesen: die Adresse wird gleich danach bereinigt
+  const [checkoutStatus] = useState(() => new URLSearchParams(window.location.search).get('checkout'));
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [upgradeModalReason, setUpgradeModalReason] = useState(null); // null → automatische Ableitung aus plan
 
@@ -137,15 +140,22 @@ function App() {
 
   // Checkout-Ergebnis aus URL-Params verarbeiten
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('checkout') === 'success') {
-      window.history.replaceState({}, '', window.location.pathname);
-      setTimeout(() => refreshSubscription(), 1500); // Webhook braucht kurz
-      toast.success('🎉 Abo aktiviert! Willkommen bei renditly.');
-    } else if (params.get('checkout') === 'cancel') {
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!checkoutStatus) return;
+    // Nur ?checkout entfernen, ein Login-Link im Hash muss für Supabase stehen bleiben
+    window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+  }, [checkoutStatus]);
+
+  // Nach Kauf/Tarifwechsel den Abo-Status nachladen. Erst mit Session (sonst fiele der Plan
+  // auf 'free' zurück) und mehrfach, weil der Webhook ein paar Sekunden brauchen kann.
+  const refreshAboRef = useRef(refreshSubscription);
+  refreshAboRef.current = refreshSubscription;
+  const eingeloggt = !!session;
+  useEffect(() => {
+    if (!eingeloggt || !['success', 'updated'].includes(checkoutStatus)) return;
+    if (checkoutStatus === 'success') toast.success('🎉 Danke für deinen Kauf! Dein Tarif wird freigeschaltet.');
+    const timer = [1500, 5000, 12000, 25000].map(ms => setTimeout(() => refreshAboRef.current(), ms));
+    return () => timer.forEach(clearTimeout);
+  }, [eingeloggt, checkoutStatus]);
 
   // Changelog-Auto-Popup vorerst deaktiviert (Launch-Announcement hat Vorrang).
   // Die Komponente bleibt erhalten, falls sie später wieder aktiviert werden soll.
@@ -191,7 +201,8 @@ function App() {
     });
 
     // Auth State Changes abonnieren
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setPasswortReset(true);
       setSession(session);
     });
 
@@ -789,9 +800,12 @@ function App() {
   // Auth wenn nicht eingeloggt (die Landingpage lebt jetzt separat auf "/")
   if (!session) {
     // Nach erfolgreichem Checkout (kein Session-Objekt vorhanden — Magic Link ausstehend)
-    const checkoutParam = new URLSearchParams(window.location.search).get('checkout');
-    if (checkoutParam === 'success') return <CheckoutSuccessPage />;
+    if (checkoutStatus === 'success') return <CheckoutSuccessPage />;
     return <Auth />;
+  }
+  // Link aus der Passwort-Mail: erst das neue Passwort vergeben, dann in die App
+  if (passwortReset) {
+    return <Auth resetModus onResetFertig={() => { setPasswortReset(false); toast.success('Dein neues Passwort ist gespeichert ✓'); }} />;
   }
 
   // Aktive vs. inaktive Immobilien für Dashboard

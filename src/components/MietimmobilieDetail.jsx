@@ -4,6 +4,7 @@ import { useSchliessenMitRueckfrage } from './UngespeichertDialog';
 import KostenZahler from './KostenZahler';
 import JetztDran from './JetztDran';
 import { formatCurrency } from '../utils/format.js';
+import { mieteingangFuerMonat } from '../utils/datum.js';
 import { getAktuelleWarmmiete, getAktuelleUntermiete, berechneHistorischenArbitrageCashflow, berechneMietStatusFuerMonat, arbitrageZusatzkosten, arbitrageKostenText } from '../utils/miete.js';
 import ObjektUeberlaufMenu from './ObjektUeberlaufMenu';
 import { DetailNavigation, ZurueckZumCockpit, KennzahlenZeile } from './DetailNavigation';
@@ -689,8 +690,7 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
             const startMonat = mietvertragStart ? mietvertragStart.getMonth() + 1 : 1;
             const aktiveUntermieter = mieterListe.filter(m => m.immobilie_id === immobilie.id && m.aktiv !== false);
             const bucheMonat = (monatNr) => {
-              const datum = new Date(jahr, monatNr - 1, Math.min(heute.getDate(), 28)).toISOString().split('T')[0];
-              const neu = { ...params, mietEingaenge: [...(params.mietEingaenge || []), { id: Date.now(), datum, betrag: einnahmen, typ: 'kaltmiete', notiz: '' }] };
+              const neu = { ...params, mietEingaenge: [...(params.mietEingaenge || []), mieteingangFuerMonat(jahr, monatNr, einnahmen, heute)] };
               setParams(neu);
               onSave({ ...immobilie, ...neu });
             };

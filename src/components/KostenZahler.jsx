@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import { zahltIchAm, ZAHLER_LABEL } from '../utils/miete.js';
+import { isoTagLokal } from '../utils/datum.js';
 
 // "Wer zahlt?" für eine Kostenposition — mit Datum, auch rückwirkend.
 // Beispiel: Rundfunkbeitrag zahlt ab 01.03. die Firma, Strom zahle weiter ich.
 // Speichert in params.kostenZahler[feld] = [{ ab, zahler }].
-const monatsErster = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10); };
+const monatsErster = () => { const d = new Date(); return isoTagLokal(new Date(d.getFullYear(), d.getMonth(), 1)); };
 
 export default function KostenZahler({ params, feld, onChange }) {
   const liste = [...((params.kostenZahler || {})[feld] || [])].sort((a, b) => new Date(a.ab) - new Date(b.ab));

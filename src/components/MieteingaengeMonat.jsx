@@ -3,6 +3,7 @@ import { CheckCircle2, Circle, AlertCircle, ChevronRight, Loader2, CalendarCheck
 import KlappKopf from './KlappKopf';
 import { einheitenStatus } from '../utils/belegung.js';
 import { formatCurrency } from '../utils/format.js';
+import { mieteingangFuerMonat } from '../utils/datum.js';
 import { getAktuelleMiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
 import { mfhMonatsStatus, alleMietenBuchen } from '../utils/mfh.js';
 
@@ -97,9 +98,7 @@ const MieteingaengeMonat = ({ portfolio, mieterListe = [], onBuchen, onOpenImmob
     if (betrag <= 0) return;
     setBuchtId(eintrag.immo.id);
     try {
-      const tagImMonat = jahr === heute.getFullYear() && monatNr === heute.getMonth() + 1 ? heute.getDate() : 1;
-      const datumISO = new Date(jahr, monatNr - 1, tagImMonat).toISOString().split('T')[0];
-      const neuerEingang = { id: Date.now() + Math.floor(Math.random() * 1000), monat: `${jahr}-${String(monatNr).padStart(2, '0')}`, datum: datumISO, betrag, typ: 'kaltmiete', notiz: '' };
+      const neuerEingang = mieteingangFuerMonat(jahr, monatNr, betrag, heute);
       const neueMietEingaenge = [...(eintrag.immo.mietEingaenge || []), neuerEingang];
       await onBuchen(eintrag.immo.id, { mietEingaenge: neueMietEingaenge });
     } finally {

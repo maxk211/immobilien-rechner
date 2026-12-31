@@ -11,6 +11,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@13.6.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { laufendesAbo, tarifwechselUrl } from '../_shared/abo.ts';
 
 const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
   apiVersion: '2023-10-16',
@@ -65,11 +66,27 @@ serve(async (req) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     );
 
-    const { data: existingSub } = await supabaseAdmin
+    const { data: existingSub, error: subError } = await supabaseAdmin
       .from('subscriptions')
-      .select('stripe_customer_id')
+      .select('stripe_customer_id, stripe_subscription_id')
       .eq('user_id', user.id)
       .maybeSingle();
+
+    if (subError) throw new Error(`Abo-Status nicht lesbar: ${subError.message}`);
+
+    // Origin für Redirect-URLs
+    const origin = req.headers.get('origin') ?? 'https://www.renditly.de';
+
+    // Läuft schon ein Abo, wird dieses geändert statt ein zweites abzuschließen
+    const abo = await laufendesAbo(stripe, user, existingSub);
+    if (abo) {
+      const antwort = abo.items.data[0]?.price?.id === priceId && !abo.cancel_at_period_end
+        ? { hinweis: 'Du hast diesen Tarif bereits.' }
+        : { url: await tarifwechselUrl(stripe, abo, priceId, origin) };
+      return new Response(JSON.stringify(antwort), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     let customerId = existingSub?.stripe_customer_id;
 
@@ -97,9 +114,6 @@ serve(async (req) => {
       partnerRabatt = !!zuordnung;
     }
 
-    // Origin für Redirect-URLs
-    const origin = req.headers.get('origin') ?? 'https://www.renditly.de';
-
     // Stripe Checkout Session erstellen
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
@@ -113,7 +127,8 @@ serve(async (req) => {
       success_url: `${origin}/app?checkout=success`,
       cancel_url:  `${origin}/app?checkout=cancel`,
       locale:      'de',
-      metadata: mlMetadata,
+      // Nutzer-ID auch an der Session: der Webhook ordnet den Kauf damit direkt zu
+      metadata: { ...mlMetadata, supabase_user_id: user.id },
       subscription_data: {
         metadata: { ...mlMetadata, supabase_user_id: user.id, ...(partnerRabatt ? { partner: 'makler-qr' } : {}) },
       },

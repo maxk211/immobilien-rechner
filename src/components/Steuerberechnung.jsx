@@ -3,6 +3,7 @@ import { nachforderungSteuerJahr } from '../utils/nachforderung.js';
 import { ClipboardList, Landmark, Hammer, Building2, BarChart3, Wrench, RefreshCw, Package, AlertTriangle, ShieldCheck, Lightbulb, TrendingDown, TrendingUp, Car, Download, X } from 'lucide-react';
 import { getXLSX, getJsPDF } from '../utils/lazyLibs.js';
 import { formatCurrency } from '../utils/format.js';
+import { stellplatzMonat } from '../utils/steuerExport.js';
 import { getJahresDurchschnittFuerFeld, zahlerAnteilJahr } from '../utils/miete.js';
 import { berechneZinsUndTilgung } from '../utils/berechnung.js';
 import { hausgeldSteuerJahr, steuerEintraege } from '../utils/sonderumlage.js';
@@ -217,7 +218,8 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
     // Nachforderung mit Ratenplan: Rückzahlungen der Mieter sind Einnahmen (Umlage),
     // die Raten an den Anbieter Werbungskosten — nur was tatsächlich geflossen ist.
     const nfSt = nachforderungSteuerJahr(params, jahr);
-    const gesamtEinnahmen = jahresMiete + jahresNK + nfSt.einnahmen;
+    const jahresStellplatz = stellplatzMonat(params) * 12;
+    const gesamtEinnahmen = jahresMiete + jahresNK + jahresStellplatz + nfSt.einnahmen;
     const absetzbareKosten = jahresAfa + jahresZinsen + laufendeKosten + jahresFahrtkosten + nfSt.ausgabe + (bereinigt ? 0 : sofortAbsetzbar);
     const zuVersteuern = gesamtEinnahmen - absetzbareKosten;
     const steuerEffekt = zuVersteuern * (steuersatz / 100);
@@ -236,6 +238,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       // Einnahmen (Anlage V)
       einnahmen: Math.round(jahresMiete),          // Kaltmiete
       nkEinnahmen: Math.round(jahresNK),           // Z. 6 — NK vom Mieter
+      spEinnahmen: Math.round(jahresStellplatz),   // vermietete Stellplätze
       nfEinnahmen: Math.round(nfSt.einnahmen),     // Umlage: Rückzahlungen Nachforderung
       nfAusgaben: Math.round(nfSt.ausgabe),        // Z. 50 — Nachforderung an den Anbieter
       nfAusfall: Math.round(nfSt.ausfall),         // Info: Forderungsausfall (nicht eingegangen)
@@ -299,6 +302,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       ['A. EINNAHMEN (§ 21 EStG)', '', ...verfuegbareJahre.map(() => '')],
       ['Mieteinnahmen (Kaltmiete)', 'Z. 4–5', ...alleJahreDaten.map(d => d.einnahmen)],
       ['Nebenkosten vom Mieter (Umlagen)', 'Z. 6', ...alleJahreDaten.map(d => d.nkEinnahmen)],
+      ...(alleJahreDaten.some(d => d.spEinnahmen) ? [['Stellplatzmiete', '', ...alleJahreDaten.map(d => d.spEinnahmen)]] : []),
       ...(alleJahreDaten.some(d => d.nfEinnahmen) ? [['Umlage: Rückzahlungen Nachforderung', 'Z. 6', ...alleJahreDaten.map(d => d.nfEinnahmen)]] : []),
       ['Summe Einnahmen', '', ...alleJahreDaten.map(d => d.gesamtEinnahmen)],
       [],
@@ -347,6 +351,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
         ['A. EINNAHMEN'],
         ['Mieteinnahmen (Kaltmiete)', d.einnahmen],
         ['Nebenkosten vom Mieter', d.nkEinnahmen],
+        ...(d.spEinnahmen ? [['Stellplatzmiete', d.spEinnahmen]] : []),
         ...(d.nfEinnahmen ? [['Umlage: Rückzahlungen Nachforderung', d.nfEinnahmen]] : []),
         ['Summe Einnahmen', d.gesamtEinnahmen],
         [],
@@ -415,6 +420,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       body: [
         ['Mieteinnahmen (Kaltmiete)', 'Z. 4–5', `${formatCurrency(a(d.einnahmen))}`],
         ...(d.nkEinnahmen > 0 ? [['Nebenkosten vom Mieter', 'Z. 6', `${formatCurrency(a(d.nkEinnahmen))}`]] : []),
+        ...(d.spEinnahmen > 0 ? [['Stellplatzmiete', '', `${formatCurrency(a(d.spEinnahmen))}`]] : []),
         ...(d.nfEinnahmen > 0 ? [['Umlage: Rückzahlungen Nachforderung', 'Z. 6', `${formatCurrency(a(d.nfEinnahmen))}`]] : []),
       ],
       foot: [['Summe Einnahmen', '', formatCurrency(a(d.gesamtEinnahmen))]],
@@ -607,6 +613,9 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
               <AnlageVZeile zeile="Z. 4–5" label="Mieteinnahmen (Kaltmiete)" betrag={a(selectedDaten.einnahmen)} color="green" />
               {selectedDaten.nkEinnahmen > 0 && (
                 <AnlageVZeile zeile="Z. 6" label="Nebenkosten vom Mieter (Umlagen)" betrag={a(selectedDaten.nkEinnahmen)} color="green" />
+              )}
+              {selectedDaten.spEinnahmen > 0 && (
+                <AnlageVZeile zeile="" label="Stellplatzmiete" betrag={a(selectedDaten.spEinnahmen)} color="green" />
               )}
               {selectedDaten.nfEinnahmen > 0 && (
                 <AnlageVZeile zeile="Z. 6" label="Umlage: Rückzahlungen der Mieter (Nachforderung)" betrag={a(selectedDaten.nfEinnahmen)} color="green" />

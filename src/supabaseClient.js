@@ -9,6 +9,12 @@ import { mfhMietAggregat, hatWeAnpassungen } from './utils/mfh.js';
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'DEINE_SUPABASE_URL';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || 'DEIN_SUPABASE_ANON_KEY';
 
+// Woher kommt der Besucher? Muss VOR createClient gelesen werden, weil Supabase den Link
+// auswertet und danach aus der Adresszeile entfernt.
+const linkParams = new URLSearchParams(typeof window !== 'undefined' ? (window.location?.hash || '').replace(/^#/, '') : '');
+export const kommtVonPasswortReset = linkParams.get('type') === 'recovery' && linkParams.has('access_token');
+export const linkUngueltig = linkParams.has('error_code') || linkParams.has('error');
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // Helper Funktionen für Immobilien
