@@ -3,7 +3,7 @@ import KontoAbgleich, { KontoAbgleichKnopf } from './KontoAbgleich';
 import { useSchliessenMitRueckfrage } from './UngespeichertDialog';
 import { TabErrorBoundary } from './ErrorBoundary';
 import { formatCurrency } from '../utils/format.js';
-import { getAktuelleMiete, getAktuellerWert, berechneMietStatusFuerMonat } from '../utils/miete.js';
+import { eigenerDauerauftrag, getAktuelleMiete, getAktuellerWert, berechneMietStatusFuerMonat } from '../utils/miete.js';
 import { berechneWertsteigerungSeitKauf, berechneRendite, kostenStruktur, berechneMtlCashflow, cashflowMonat } from '../utils/berechnung.js';
 import { darlehensVerlauf } from '../utils/darlehen.js';
 import FinanzierungsReiter from './FinanzierungsReiter';
@@ -216,7 +216,7 @@ const DokumenteTab = ({ immobilie, dokumente, onDokumentUpdate }) => {
 // dieselbe zusammengeführte Objekt-Seite aus und scrollen zum passenden Anker.
 const OBJEKT_TAB_IDS = ['stammdaten', 'investitionen', 'zaehler', 'dokumente'];
 
-const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe = [], onSaveMieter, onDeleteMieter, nkAbrechnungen = [], onSaveNK, onDeleteNK, portfolio = [], initialTab, aufgaben = [], onAlleErinnerungen, onDeleteImmobilie }) => {
+const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave: onSaveRoh, mieterListe = [], onSaveMieter, onDeleteMieter, nkAbrechnungen = [], onSaveNK, onDeleteNK, portfolio = [], initialTab, aufgaben = [], onAlleErinnerungen, onDeleteImmobilie }) => {
   const initialWert = immobilie.geschaetzterWert || immobilie.kaufpreis;
   const initialQmPreis = immobilie.wohnflaeche > 0 ? Math.round(initialWert / immobilie.wohnflaeche) : 0;
 
@@ -313,7 +313,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     aufgabedatum: immobilie.aufgabedatum || '',
     mietAnpassungen: immobilie.mietAnpassungen || [],
     dauerauftrag: immobilie.dauerauftrag || false,
-    dauerauftragBetrag: immobilie.dauerauftragBetrag || immobilie.kaltmiete || 0,
+    dauerauftragBetrag: immobilie.dauerauftrag ? (eigenerDauerauftrag(immobilie) ?? 0) : 0, // 0 = folgt der Miete
     zaehler: immobilie.zaehler || [],
     bausparvertraege: immobilie.bausparvertraege || [],
     afaAnpassungen: immobilie.afaAnpassungen || [],
@@ -357,6 +357,12 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     rundfunk: immobilie.rundfunk || 0,
   });
   const [hasChanges, setHasChanges] = useState(false);
+  // null = nicht gespeichert: Eingaben bleiben als ungespeichert markiert
+  const onSave = async (daten) => {
+    const ergebnis = await onSaveRoh(daten);
+    if (ergebnis === null) setHasChanges(true);
+    return ergebnis;
+  };
   const [qmPreis, setQmPreis] = useState(initialQmPreis.toString());
   const [activeTab, setActiveTab] = useState(() => (initialTab === 'pruefen' ? 'uebersicht' : initialTab) || 'uebersicht');
   const [showPlausi, setShowPlausi] = useState(initialTab === 'pruefen');
@@ -433,9 +439,9 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     const updated = { ...params, ...(weitere || {}), mietAnpassungen: liste, ...(kaltmiete != null ? { kaltmiete } : {}), ...(nebenkostenVomMieter != null ? { nebenkostenVomMieter } : {}) };
     setParams(updated);
     const gesamtEK = (updated.ekFuerNebenkosten || 0) + (updated.ekFuerKaufpreis || 0);
-    onSave({ ...immobilie, ...updated, eigenkapital: gesamtEK });
     setHasChanges(false);
-    if (spiegeln) await mieterSpiegelNachziehen(updated, vorher);
+    const ergebnis = await onSave({ ...immobilie, ...updated, eigenkapital: gesamtEK });
+    if (spiegeln && ergebnis !== null) await mieterSpiegelNachziehen(updated, vorher);
   };
   const mietanpassungEintragen = async ({ datum, kaltmiete, grund, vorher }) =>
     mietverlaufSpeichern(setzeMietanpassung(params.mietAnpassungen, { datum, kaltmiete, grund, vorher }));
@@ -444,8 +450,8 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     const vorher = params;
     setParams(neu);
     const gesamtEK = (neu.ekFuerNebenkosten || 0) + (neu.ekFuerKaufpreis || 0);
-    onSave({ ...immobilie, ...neu, eigenkapital: gesamtEK });
-    mieterSpiegelNachziehen(neu, vorher).catch(() => {});
+    onSave({ ...immobilie, ...neu, eigenkapital: gesamtEK })
+      .then(r => (r !== null ? mieterSpiegelNachziehen(neu, vorher) : null)).catch(() => {});
   };
   const plausiHinweise = useMemo(
     () => pruefeImmobilie({ ...immobilie, ...params }, { portfolio, mieter: mieterListe }),
@@ -479,13 +485,15 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const gesamtEK = (params.ekFuerNebenkosten || 0) + (params.ekFuerKaufpreis || 0);
-    onSave({ ...immobilie, ...params, eigenkapital: gesamtEK });
     setHasChanges(false);
+    const ergebnis = await onSave({ ...immobilie, ...params, eigenkapital: gesamtEK });
     // Kaltmiete/NK-Vorauszahlung am Mieter sind nur ein Spiegel des Objekts
-    mieterSpiegelNachziehen(params, immobilie).catch(() => {});
-  };  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
+    if (ergebnis !== null) mieterSpiegelNachziehen(params, immobilie).catch(() => {});
+    return ergebnis;
+  };
+  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
   const { schliessen, dialog: ungespeichertDialog } = useSchliessenMitRueckfrage({ hatAenderungen: hasChanges, onSpeichern: handleSave, onSchliessen: onClose });
 
 
@@ -527,9 +535,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
   const heute = new Date();
   const aktiveMieterKaufobjekt = mieterListe.some(m => m.immobilie_id === immobilie.id && m.aktiv !== false);
   const nkVomMieterAmpel = params.vermietungsmodell === 'kaltmiete_nk' ? (params.nebenkostenVomMieter || 0) : 0;
-  const erwarteterMietBetrag = params.dauerauftrag
-    ? (params.dauerauftragBetrag || getAktuelleMiete(params) || 0)
-    : getAktuelleMiete(params) + nkVomMieterAmpel;
+  const erwarteterMietBetrag = (params.dauerauftrag ? eigenerDauerauftrag(params) : null) ?? getAktuelleMiete(params) + nkVomMieterAmpel;
 
   // Ein-Klick Abhaken direkt aus dem Cockpit — spart den Umweg über den Mieteinnahmen-Tab.
   // Speichert sofort (kein zusätzlicher "Speichern"-Klick nötig, wie bei jeder anderen Änderung hier).
@@ -1468,8 +1474,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                   onDokumentUpdate={async (neueDokumente) => {
                     const updated = { ...params, dokumente: neueDokumente };
                     updateParams(updated);
-                    await onSave(updated);
-                    setHasChanges(false);
+                    if (await onSave(updated) !== null) setHasChanges(false);
                   }}
                 />
               </div>
@@ -2353,8 +2358,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                 onDokumentUpdate={async (neueDokumente) => {
                   const updated = { ...params, dokumente: neueDokumente };
                   updateParams(updated);
-                  await onSave(updated);
-                  setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
+                  if (await onSave(updated) !== null) setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
                 }}
                 onMieterhoeungClick={(mieter) => setMieterhoeungMieter(mieter)}
                 onMieteingaengeClick={() => setActiveTab('mieteinnahmen')}
@@ -2367,8 +2371,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                   const neueAnpassungen = [...rest, { datum, kaltmiete, ...(grund ? { grund } : {}), ...(vorher != null ? { vorher } : {}) }];
                   const updated = { ...params, mietAnpassungen: neueAnpassungen };
                   updateParams(updated);
-                  await onSave({ ...immobilie, ...updated });
-                  setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
+                  if (await onSave({ ...immobilie, ...updated }) !== null) setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
                 }}
               />
 

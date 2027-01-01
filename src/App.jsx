@@ -1,3 +1,4 @@
+import { isoTagLokal } from './utils/datum.js';
 import { MARKE, MARKE_HELL, MARKE_ZEILE } from './utils/pdfFarben.js';
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import ZahlFeld from './components/ZahlFeld';
@@ -295,7 +296,7 @@ function App() {
   const handleSaveMieter = async (data) => {
     try {
       setSyncStatus('syncing');
-      const saved = await saveMieter(data);
+      const saved = await saveMieter(data, data.id ? mieterListe.find(m => m.id === data.id) : null);
       if (data.id) {
         setMieterListe(prev => prev.map(m => m.id === data.id ? saved : m));
         toast.success('Mieter aktualisiert ✓');
@@ -328,7 +329,7 @@ function App() {
       setSyncStatus('syncing');
       let saved;
       if (editImmobilie) {
-        saved = await saveImmobilie({ ...data, id: editImmobilie.id });
+        saved = (await saveImmobilie({ ...data, id: editImmobilie.id }, editImmobilie)).ergebnis;
         setPortfolio(prev => prev.map(i => i.id === editImmobilie.id ? saved : i));
         setEditImmobilie(null);
         toast.success('Immobilie aktualisiert ✓');
@@ -355,7 +356,7 @@ function App() {
     const immo = portfolio.find(i => i.id === immoId);
     if (!immo) return;
     try {
-      const saved = await saveImmobilie({ ...immo, ...felder, id: immoId });
+      const { ergebnis: saved } = await saveImmobilie({ ...immo, ...felder, id: immoId }, immo);
       setPortfolio(prev => prev.map(i => i.id === immoId ? saved : i));
       if (selectedImmobilie?.id === immoId) setSelectedImmobilie(saved);
       toast.success(felder.nachforderungen ? 'Rückzahlung gebucht ✓' : 'Miete gebucht ✓');
@@ -364,6 +365,39 @@ function App() {
       toast.error('Fehler beim Buchen: ' + error.message);
     }
   };
+
+  // Speichern aus der Detailansicht. Gibt bei einem Fehler null zurück — die Ansicht hält die
+  // Eingaben dann weiter als ungespeichert fest. Mehrere Speicherungen laufen nacheinander.
+  const detailBasis = useRef({ id: null, stand: null }); // was die offene Ansicht zuletzt gespeichert hat
+  const speicherReihe = useRef(Promise.resolve());
+  const [detailNeu, setDetailNeu] = useState(0);
+  const detailSpeichern = (data, geoeffnet) => {
+    const lauf = speicherReihe.current.then(async () => {
+      try {
+        setSyncStatus('syncing');
+        const basis = detailBasis.current.id === data.id ? detailBasis.current.stand : geoeffnet;
+        const { ergebnis, fremd } = await saveImmobilie(data, basis);
+        detailBasis.current = { id: data.id, stand: fremd ? ergebnis : data };
+        setPortfolio(prev => prev.map(i => i.id === data.id ? ergebnis : i));
+        setSelectedImmobilie(prev => (prev?.id === data.id ? ergebnis : prev));
+        setSyncStatus('idle');
+        if (fremd) {
+          setDetailNeu(n => n + 1); // Ansicht mit dem gemeinsamen Stand neu aufbauen
+          toast.success('Gespeichert ✓ Änderungen aus einem anderen Fenster wurden übernommen.', { duration: 6000 });
+        } else toast.success('Gespeichert ✓');
+        return ergebnis;
+      } catch (error) {
+        console.error('Fehler beim Speichern:', error);
+        setSyncStatus('error');
+        toast.error('Nicht gespeichert: ' + (/fetch|network|load failed/i.test(error.message) ? 'keine Verbindung' : error.message) + '. Deine Eingaben sind noch da, versuch es gleich noch einmal.', { duration: 8000 });
+        return null;
+      }
+    });
+    speicherReihe.current = lauf;
+    return lauf;
+  };
+  // Beim Schließen oder Wechseln gilt wieder der geladene Stand als Ausgangspunkt
+  useEffect(() => { detailBasis.current = { id: null, stand: null }; }, [selectedImmobilie?.id]);
 
   // Löschen öffnet nur den Bestätigungsdialog (Name abtippen) — gelöscht wird erst dort
   const handleDelete = (id) => {
@@ -393,7 +427,7 @@ function App() {
 
   const immobilieAlsVerkauftMarkieren = async (immo) => {
     try {
-      const updated = await saveImmobilie({ ...immo, aktiv: false, aufgabedatum: new Date().toISOString().slice(0, 10) });
+      const { ergebnis: updated } = await saveImmobilie({ ...immo, aktiv: false, aufgabedatum: isoTagLokal() }, immo);
       setPortfolio(prev => prev.map(i => i.id === immo.id ? updated : i));
       if (selectedImmobilie?.id === immo.id) setSelectedImmobilie(updated);
       setLoeschKandidat(null);
@@ -817,7 +851,7 @@ function App() {
   return (
     <div className="font-app min-h-screen bg-canvas">
       {/* Toast Notifications */}
-      <Toaster position="top-right" toastOptions={{
+      <Toaster position="bottom-center" toastOptions={{
         duration: 4000,
         style: { borderRadius: '12px', fontSize: '14px', fontWeight: '500' },
         success: { iconTheme: { primary: '#5a41e0', secondary: '#fff' } },
@@ -1179,7 +1213,7 @@ function App() {
 
       {selectedImmobilie && (
         <ModalErrorBoundary
-          key={`${selectedImmobilie?.id}-${initialTab ?? 'default'}`}
+          key={`${selectedImmobilie?.id}-${initialTab ?? 'default'}-${detailNeu}`}
           onClose={() => { setSelectedImmobilie(null); setInitialTab(null); }}
           resetKey={selectedImmobilie?.id}
         >
@@ -1193,20 +1227,7 @@ function App() {
             }}
             onEdit={() => {}}
             onDeleteImmobilie={() => handleDelete(selectedImmobilie.id)}
-            onSave={async (data) => {
-              try {
-                setSyncStatus('syncing');
-                const updated = await saveImmobilie({ ...data, id: selectedImmobilie.id });
-                setPortfolio(prev => prev.map(i => i.id === selectedImmobilie.id ? updated : i));
-                setSelectedImmobilie(updated);
-                setSyncStatus('idle');
-                toast.success('Gespeichert ✓');
-              } catch (error) {
-                console.error('Fehler beim Speichern:', error);
-                setSyncStatus('error');
-                toast.error('Fehler beim Speichern: ' + error.message);
-              }
-            }}
+            onSave={(data) => detailSpeichern({ ...data, id: selectedImmobilie.id }, selectedImmobilie)}
             mieterListe={mieterListe}
             onSaveMieter={handleSaveMieter}
             onDeleteMieter={handleDeleteMieter}

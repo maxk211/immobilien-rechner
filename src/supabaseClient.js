@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { toast } from 'react-hot-toast';
 import { normalisiereImmobilie, zahlAusText } from './utils/zahlen.js';
+import { zusammenfuehren, gleich } from './utils/zusammenfuehren.js';
 import { mfhMietAggregat, hatWeAnpassungen } from './utils/mfh.js';
 
 // Supabase Konfiguration
@@ -68,12 +69,38 @@ const ZUSATZ_KEYS = [
   'kontoAbgleich',
 ];
 
-// Immobilie speichern (neu oder update)
-export async function saveImmobilie(immobilie) {
-  const dbData = appToDb(immobilie);
+const istGespeichert = (immo) => typeof immo?.id === 'string' && immo.id.includes('-');
+// Form, in der ein Objekt nach Speichern und Laden ankommt — nur so sind zwei Stände vergleichbar
+const vergleichsform = (app) => appToDb(dbToApp(JSON.parse(JSON.stringify(appToDb(app)))));
+
+// Änderungen aus einem anderen Tab oder Gerät übernehmen statt überschreiben.
+// Gibt die zu speichernden Spalten zurück und ob dort etwas geändert war.
+export function mitFremdenAenderungen(immobilie, basis, zeile) {
+  const meins = appToDb(immobilie);
+  const b = vergleichsform(basis), m = vergleichsform(immobilie), f = appToDb(dbToApp(zeile));
+  let fremd = false;
+  const daten = {};
+  for (const k of Object.keys(meins)) {
+    const anders = !gleich(b[k], f[k]) && !gleich(m[k], f[k]);
+    if (anders) fremd = true;
+    daten[k] = anders ? zusammenfuehren(b[k], m[k], f[k]) : meins[k];
+  }
+  return { daten, fremd };
+}
+
+// Immobilie speichern (neu oder update). basis = Stand, von dem die Bearbeitung ausging.
+export async function saveImmobilie(immobilie, basis = null) {
+  let dbData = appToDb(immobilie);
+  let fremd = false;
+  if (basis && istGespeichert(immobilie)) {
+    const { data: zeile, error } = await nurEigene(supabase
+      .from('immobilien').select('*').eq('id', immobilie.id), await eigeneId()).single();
+    if (error) throw error.code === 'PGRST116' ? new Error('Dieses Objekt gibt es nicht mehr. Es wurde wahrscheinlich in einem anderen Fenster gelöscht.') : error;
+    ({ daten: dbData, fremd } = mitFremdenAenderungen(immobilie, basis, zeile));
+  }
 
   const doSave = async (data) => {
-    if (immobilie.id && typeof immobilie.id === 'string' && immobilie.id.includes('-')) {
+    if (istGespeichert(immobilie)) {
       // Update existierende Immobilie (UUID)
       const { data: result, error } = await nurEigene(supabase
         .from('immobilien')
@@ -107,7 +134,7 @@ export async function saveImmobilie(immobilie) {
     try {
       const ergebnis = await doSave(daten);
       if (weggelassen.length) fehlendeSpaltenMelden(weggelassen);
-      return ergebnis;
+      return basis ? { ergebnis, fremd } : ergebnis;
     } catch (error) {
       const spalte = fehlendeSpalte(error);
       if (!spalte || !(spalte in daten)) throw error;
@@ -438,7 +465,7 @@ export async function loadMieter() {
   return data || [];
 }
 
-export async function saveMieter(mieter) {
+export async function saveMieter(mieter, basis = null) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Nicht eingeloggt');
 
@@ -483,6 +510,13 @@ export async function saveMieter(mieter) {
     mietanpassungen_mieter: mieter.mietanpassungenMieter || [],
     letzte_mieterhoehung: mieter.letzteMieterhoehung || null,
   };
+
+  // Nur geänderte Felder schreiben, damit Änderungen aus einem anderen Fenster stehen bleiben
+  if (mieter.id && basis) {
+    const wert = (v) => (v === '' || v === undefined || v === null ? null : typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+    const geaendert = Object.entries(dbData).filter(([k, v]) => !gleich(wert(v), wert(basis[k])));
+    if (geaendert.length) for (const k of Object.keys(dbData)) { if (!geaendert.some(([g]) => g === k)) delete dbData[k]; }
+  }
 
   const doMieterSave = async (data) => {
     if (mieter.id) {

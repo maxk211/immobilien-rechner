@@ -7,7 +7,7 @@ import { WasDuHierTunKannst, KappungsgrenzeWahl } from './MieterSeitenleiste';
 import { erstelleZahlungserinnerung } from '../utils/mahnung.js';
 import { TabErrorBoundary } from './ErrorBoundary';
 import { formatCurrency } from '../utils/format.js';
-import { berechneRendite, berechneWertsteigerungSeitKauf, cashflowMonat } from '../utils/berechnung.js';
+import { berechneRendite, berechneWertsteigerungSeitKauf, berechneZinsUndTilgung, cashflowMonat } from '../utils/berechnung.js';
 import { berechneMietStatusFuerMonat } from '../utils/miete.js';
 import CashflowUebersicht from './CashflowUebersicht';
 import BausparReiter from './BausparReiter';
@@ -258,7 +258,7 @@ function weMitAngabe(form) {
 
 // ─── MehrfamilienhausDetail ───────────────────────────────────────────────────
 const MehrfamilienhausDetail = ({
-  immobilie, onClose, onEdit, onSave, initialTab, onAlleErinnerungen, onDeleteImmobilie,
+  immobilie, onClose, onEdit, onSave: onSaveRoh, initialTab, onAlleErinnerungen, onDeleteImmobilie,
   mieterListe = [], onSaveMieter: onSaveMieterRoh, onDeleteMieter,
   nkAbrechnungen = [], onSaveNK, onDeleteNK,
   portfolio = [], aufgaben = [],
@@ -278,6 +278,12 @@ const MehrfamilienhausDetail = ({
   }, [activeTab]);
   const [params, setParams] = useState(immobilie);
   const [hasChanges, setHasChanges] = useState(false);
+  // null = nicht gespeichert: Eingaben bleiben als ungespeichert markiert
+  const onSave = async (daten) => {
+    const ergebnis = await onSaveRoh(daten);
+    if (ergebnis === null) setHasChanges(true);
+    return ergebnis;
+  };
   const [cfWE, setCfWE] = useState('gesamt');       // aktive WE im Cashflow-Tab
   // Mieteingänge: bei mehreren Wohnungen startet die Gesamtansicht (dort wird gesammelt gebucht)
   const [einnahmenWE, setEinnahmenWE] = useState(() => ((immobilie.wohnungen || []).length > 1 ? 'gesamt' : 0));
@@ -468,8 +474,13 @@ const MehrfamilienhausDetail = ({
   const aktivePhaseBerechnung = useMemo(() => {
     const voll = { ...immobilie, ...params, wohnungen };
     const v = darlehensVerlauf(voll);
-    if (!v || !(v.fk > 0)) return null;
     const cf = cashflowMonat(voll);
+    if (!v || !(v.fk > 0)) {
+      // Kredit ohne angelegte Phase (ältere Objekte): Rate wie auf Objektkarte und Cockpit
+      if (!(cf.rate > 0)) return null;
+      const jahr = berechneZinsUndTilgung(voll, new Date().getFullYear());
+      return { rate: cf.rate, zinsen: cf.zinsen, tilgung: cf.tilgung, zinsenJahr: jahr?.zinsen ?? cf.zinsen * 12, kreditbetrag: cf.restschuld, restschuld: cf.restschuld, zinssatz: voll.zinssatz, phaseName: 'Kredit' };
+    }
     const p = v.phasen[v.aktivIdx] || v.phasen[0];
     return {
       rate: cf.rate, zinsen: cf.zinsen, tilgung: cf.tilgung,
@@ -568,8 +579,8 @@ const MehrfamilienhausDetail = ({
     const kaltmiete  = agg.kaltmiete;
     const wohnflaeche = wohnungen.reduce((s, w) => s + (Number(w.wohnflaeche) || 0), 0);
     const zimmer     = wohnungen.length;
-    onSave({ ...params, wohnungen, kaltmiete, wohnflaeche, zimmer, ...(hatWeAnpassungen(wohnungen) ? { mietAnpassungen: agg.mietAnpassungen } : {}) });
     setHasChanges(false);
+    return onSave({ ...params, wohnungen, kaltmiete, wohnflaeche, zimmer, ...(hatWeAnpassungen(wohnungen) ? { mietAnpassungen: agg.mietAnpassungen } : {}) });
   };  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
   const { schliessen, dialog: ungespeichertDialog } = useSchliessenMitRueckfrage({ hatAenderungen: hasChanges, onSpeichern: handleSave, onSchliessen: onClose });
 
@@ -1123,7 +1134,12 @@ const MehrfamilienhausDetail = ({
             const totalKaltmiete = weKosten.reduce((s, wk) => s + wk.kaltmiete, 0);
             const totalKosten    = weKosten.reduce((s, wk) => s + wk.sumKosten, 0);
             const totalKredit    = aktivePhaseBerechnung?.rate || 0;
-            const totalCashflow  = totalKaltmiete - totalKosten - totalKredit;
+            // Ergebnis aus derselben Rechnung wie Objektkarte und Cockpit. Was das ganze Haus betrifft
+            // und zu keiner Wohnung gehört (Stellplätze, Bauspar, Sonderumlage), steht in „weitere Posten“.
+            const totalCashflow  = cashflowMonat({ ...immobilie, ...params, wohnungen }).nach;
+            const einmalig       = cashflowMonat({ ...immobilie, ...params, wohnungen }).sonderumlage || 0;
+            const totalJahr      = (totalCashflow + einmalig) * 12 - einmalig; // Sonderumlage fällt nur einmal an
+            const weiterePosten  = Math.round(totalCashflow - (totalKaltmiete - totalKosten - totalKredit));
 
             return (
               <div className="space-y-4">
@@ -1477,17 +1493,23 @@ const MehrfamilienhausDetail = ({
                             )}
                           </>
                         )}
+                        {weiterePosten !== 0 && (
+                          <div className="flex justify-between items-center">
+                            <span className="text-gray-500">Stellplätze, Bauspar, Sonderumlagen (dieser Monat):</span>
+                            <span className={`font-semibold ${weiterePosten > 0 ? 'text-emerald-600' : 'text-red-500'}`}>{weiterePosten > 0 ? '+' : ''}{formatCurrency(weiterePosten)}</span>
+                          </div>
+                        )}
                         <div className="flex justify-between items-center pt-2 border-t border-slate-200">
                           <span className="font-bold text-slate-700">Jahres-Cashflow:</span>
                           <span className={`font-black text-lg ${totalCashflow >= 0 ? 'text-emerald-600' : 'text-orange-600'}`}>
-                            {totalCashflow >= 0 ? '+' : ''}{formatCurrency(totalCashflow * 12)}
+                            {totalJahr >= 0 ? '+' : ''}{formatCurrency(totalJahr)}
                           </span>
                         </div>
                         {params.kaufpreis > 0 && totalCashflow !== 0 && (
                           <div className="flex justify-between items-center pt-1">
                             <span className="text-xs text-gray-400">Cash-on-Cash (auf Kaufpreis):</span>
                             <span className={`text-xs font-semibold ${totalCashflow >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                              {((totalCashflow * 12 / params.kaufpreis) * 100).toFixed(2)} %
+                              {((totalJahr / params.kaufpreis) * 100).toFixed(2)} %
                             </span>
                           </div>
                         )}
@@ -2249,8 +2271,7 @@ const MehrfamilienhausDetail = ({
               onDokumentUpdate={async (neueDokumente) => {
                 const updated = { ...params, dokumente: neueDokumente };
                 updateParams(updated);
-                await onSave({ ...updated, wohnungen });
-                setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
+                if (await onSave({ ...updated, wohnungen }) !== null) setHasChanges(false); // bereits persistiert — "ungespeichert"-Hinweis nicht fälschlich stehen lassen
               }}
               onMieteingaengeClick={() => setActiveTab('mieteinnahmen')}
               onNebenkostenClick={() => setActiveTab('nkabrechnung')}
@@ -2490,8 +2511,7 @@ const MehrfamilienhausDetail = ({
                     onDokumentUpdate={async (neueDokumente) => {
                       const updated = { ...params, dokumente: neueDokumente };
                       updateParams(updated);
-                      await onSave({ ...updated, wohnungen });
-                      setHasChanges(false);
+                      if (await onSave({ ...updated, wohnungen }) !== null) setHasChanges(false);
                     }}
                   />
                 </div>

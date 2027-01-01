@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Zap, Check, X, ChevronUp, ChevronDown, User, FileText, TrendingDown, Wallet, Info } from 'lucide-react';
 import { formatCurrency } from '../utils/format.js';
-import { getAktuelleMiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
+import { eigenerDauerauftrag, getAktuelleMiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
 import ZahlungErfassenForm from './ZahlungErfassenForm';
 import ZahlInput from './ZahlInput';
 import NKAbrechnungModal from './NKAbrechnungModal';
@@ -42,13 +42,14 @@ const MieteinnahmenTracker = ({ params, updateParams, immobilie, mieterListe = [
   const nkVomMieter = vermietungsmodell === 'kaltmiete_nk' ? (params.nebenkostenVomMieter || 0) : 0;
 
   const aktuelleMiete = getAktuelleMiete(params); // aktuell gültige Kaltmiete/Warmmiete
-  const dauerauftragBetrag = params.dauerauftragBetrag || aktuelleMiete || 0;
+  const eigenerBetrag = eigenerDauerauftrag(params); // null = folgt der Miete
 
   // Erwarteter Gesamtbetrag vom Mieter je nach Mietmodell:
   // kaltmiete   → nur Kaltmiete
   // kaltmiete_nk → Kaltmiete + NK-Vorauszahlung
   // warmmiete   → Warmmiete (= kaltmiete-Feld enthält Warmmiete)
   const erwarteterBetrag = (aktuelleMiete || 0) + nkVomMieter;
+  const dauerauftragBetrag = eigenerBetrag ?? erwarteterBetrag;
 
   // Ermittelt den erwarteten Gesamtbetrag für einen bestimmten Monat (historisch korrekt)
   const getMieteForMonat = (jahr, monatNr) => {
@@ -63,11 +64,13 @@ const MieteinnahmenTracker = ({ params, updateParams, immobilie, mieterListe = [
       if (new Date(anp.datum) <= monatsDatum) gueltig = anp;
       else break;
     }
+    const jetzt = new Date();
+    if (isDauerauftrag && eigenerBetrag != null && (!gueltig || jahr * 12 + monatNr > jetzt.getFullYear() * 12 + jetzt.getMonth())) return eigenerBetrag;
     // Basiskaltmiete: letzte gültige Anpassung oder Basiswert (NICHT aktuelleMiete,
     // da die schon die neueste Anpassung enthält und historisch falsch wäre)
     const kaltmieteForMonat = gueltig
       ? gueltig.kaltmiete
-      : (sorted[0]?.vorher != null && sorted[0].vorher !== '' ? Number(sorted[0].vorher) : (isDauerauftrag ? dauerauftragBetrag : (params.kaltmiete || 0)));
+      : (sorted[0]?.vorher != null && sorted[0].vorher !== '' ? Number(sorted[0].vorher) : (params.kaltmiete || 0));
     // NK-Vorauszahlung addieren (nur bei kaltmiete_nk, aktueller Wert)
     return kaltmieteForMonat + nkVomMieter;
   };
@@ -227,7 +230,7 @@ const MieteinnahmenTracker = ({ params, updateParams, immobilie, mieterListe = [
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => updateParams({ ...params, dauerauftrag: !isDauerauftrag, dauerauftragBetrag: dauerauftragBetrag || erwarteterBetrag })}
+              onClick={() => updateParams({ ...params, dauerauftrag: !isDauerauftrag, dauerauftragBetrag: eigenerBetrag ?? 0 })}
               className={`relative w-12 h-6 rounded-full transition-colors duration-200 ${isDauerauftrag ? 'bg-emerald-500' : 'bg-gray-300'}`}
             >
               <span className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transition-transform duration-200 ${isDauerauftrag ? 'translate-x-6' : ''}`}></span>

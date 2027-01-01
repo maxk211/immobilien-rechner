@@ -231,7 +231,7 @@ const CashflowUebersicht = ({ params, ergebnis, immobilie, investitionen = [], a
               <span className="text-xs font-normal text-gray-400">/Mo</span>
             </div>
             <div className={`text-sm font-semibold ${vorTilgungJahr >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-              {vorTilgungJahr >= 0 ? '+' : ''}{formatCurrency(Math.abs(vorTilgungJahr))}
+              {vorTilgungJahr >= 0 ? '+' : ''}{formatCurrency(vorTilgungJahr)}
               <span className="text-xs font-normal text-gray-400">/Jahr</span>
             </div>
           </div>
@@ -248,7 +248,7 @@ const CashflowUebersicht = ({ params, ergebnis, immobilie, investitionen = [], a
               <span className="text-xs font-normal text-gray-400">/Mo</span>
             </div>
             <div className={`text-sm font-semibold ${nachTilgungJahr >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
-              {nachTilgungJahr >= 0 ? '+' : ''}{formatCurrency(Math.abs(nachTilgungJahr))}
+              {nachTilgungJahr >= 0 ? '+' : ''}{formatCurrency(nachTilgungJahr)}
               <span className="text-xs font-normal text-gray-400">/Jahr</span>
             </div>
           </div>

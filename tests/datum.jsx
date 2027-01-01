@@ -2,6 +2,7 @@
 process.env.TZ = 'Europe/Berlin';
 import { isoTagLokal, mieteingangFuerMonat, mieterhoehungsFristen } from '../src/utils/datum.js';
 import { berechneMietStatusFuerMonat } from '../src/utils/miete.js';
+import { afaBasisKauf, afaZeitanteil } from '../src/utils/afa.js';
 let ok = 0, fehler = 0;
 const gleich = (a, b, t) => { if (a === b) ok++; else { fehler++; console.log('✗', t, a, '≠', b); } };
 gleich(new Date(2026, 6, 1).getTimezoneOffset(), -120, 'Test läuft in deutscher Zeit');
@@ -19,5 +20,13 @@ for (const [zugang, bis, ab] of [['2026-11-30', '2027-01-31', '2027-02-01'], ['2
   gleich(f.zustimmungBis, bis, `Zustimmungsfrist bei Zugang ${zugang}`);
   gleich(f.wirksamAb, ab, `wirksam bei Zugang ${zugang}`);
 }
+// AfA-Basis und Kaufjahr
+const kauf = { kaufpreis: 200000, kaufnebenkosten: 10 };
+gleich(afaBasisKauf(kauf, 80).basis, 176000, 'AfA-Basis mit anteiligen Kaufnebenkosten');
+gleich(afaBasisKauf(kauf, 80, 20000).basis, 160000, 'einzeln erfasste Nebenkosten nicht doppelt');
+gleich(afaBasisKauf({ ...kauf, geschenkt: true }, 80).basis, 160000, 'Erbe/Schenkung ohne Nebenkosten');
+gleich(afaBasisKauf({ kaufpreis: 200000, kaufnebenkosten: 0 }, 80).basis, 160000, '0 % Nebenkosten bleiben 0');
+gleich(afaZeitanteil('2022-03-01', 2022), 10 / 12, 'Kaufjahr ab Kaufmonat');
+gleich(afaZeitanteil('2022-03-01', 2023), 1, 'danach volles Jahr');
 console.log(fehler ? `Datum: ${fehler} Fehler` : `Datum: alle ${ok} Prüfungen grün`);
 process.exit(fehler ? 1 : 0);

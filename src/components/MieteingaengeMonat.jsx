@@ -4,7 +4,7 @@ import KlappKopf from './KlappKopf';
 import { einheitenStatus } from '../utils/belegung.js';
 import { formatCurrency } from '../utils/format.js';
 import { mieteingangFuerMonat } from '../utils/datum.js';
-import { getAktuelleMiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
+import { eigenerDauerauftrag, getAktuelleMiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
 import { mfhMonatsStatus, alleMietenBuchen } from '../utils/mfh.js';
 
 // Abschnitt 3.1 (Dashboard-Block "Mieteingänge des aktuellen Monats"): eine Kachel
@@ -60,9 +60,7 @@ const MieteingaengeMonat = ({ portfolio, mieterListe = [], onBuchen, onOpenImmob
 
     const faelligkeitstag = immo.mieteFaelligkeitstag ?? 3;
     const nkVomMieter = immo.vermietungsmodell === 'kaltmiete_nk' ? (immo.nebenkostenVomMieter || 0) : 0;
-    const erwarteterBetrag = immo.dauerauftrag
-      ? (immo.dauerauftragBetrag || getAktuelleMiete(immo) || 0)
-      : getAktuelleMiete(immo) + nkVomMieter;
+    const erwarteterBetrag = (immo.dauerauftrag ? eigenerDauerauftrag(immo) : null) ?? getAktuelleMiete(immo) + nkVomMieter;
     if (erwarteterBetrag <= 0) return;
 
     const { status, summe } = berechneMietStatusFuerMonat(immo.mietEingaenge, jahr, monatNr, erwarteterBetrag, immo.dauerauftrag);

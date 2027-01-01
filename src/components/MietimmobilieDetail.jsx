@@ -181,7 +181,7 @@ const ArbitrageDokumenteTab = ({ immobilie, dokumente, onDokumentUpdate }) => {
   );
 };
 
-const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe = [], onSaveMieter, onDeleteMieter, nkAbrechnungen = [], onSaveNK, onDeleteNK, portfolio = [], initialTab, aufgaben = [], onAlleErinnerungen, onDeleteImmobilie }) => {
+const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave: onSaveRoh, mieterListe = [], onSaveMieter, onDeleteMieter, nkAbrechnungen = [], onSaveNK, onDeleteNK, portfolio = [], initialTab, aufgaben = [], onAlleErinnerungen, onDeleteImmobilie }) => {
   const [params, setParams] = useState({
     eigeneWarmmiete: immobilie.eigeneWarmmiete || 0,
     anzahlZimmerVermietet: immobilie.anzahlZimmerVermietet || 0,
@@ -214,6 +214,12 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
     nachforderungen: immobilie.nachforderungen || [],
   });
   const [hasChanges, setHasChanges] = useState(false);
+  // null = nicht gespeichert: Eingaben bleiben als ungespeichert markiert
+  const onSave = async (daten) => {
+    const ergebnis = await onSaveRoh(daten);
+    if (ergebnis === null) setHasChanges(true);
+    return ergebnis;
+  };
   // Deep-Links aus Erinnerungen auf die neuen Reiter abbilden
   const MIET_TAB_MAP = { mieteinnahmen: 'mieteingaenge', kaution: 'mieter', dokumente: 'objekt', stammdaten: 'objekt' };
   const [activeTab, setActiveTab] = useState(() => (initialTab && (MIET_TAB_MAP[initialTab] || initialTab)) || 'uebersicht');
@@ -228,8 +234,8 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
   };
 
   const handleSave = () => {
-    onSave({ ...immobilie, ...params });
     setHasChanges(false);
+    return onSave({ ...immobilie, ...params });
   };
   const [showKonto, setShowKonto] = useState(false);  // Schließen mit offenen Änderungen: Rückfrage Speichern / Verwerfen / Weiter bearbeiten
   const { schliessen, dialog: ungespeichertDialog } = useSchliessenMitRueckfrage({ hatAenderungen: hasChanges, onSpeichern: handleSave, onSchliessen: onClose });
@@ -929,8 +935,7 @@ const MietimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
                     onDokumentUpdate={async (neueDokumente) => {
                       const updated = { ...params, dokumente: neueDokumente };
                       updateParams({ dokumente: neueDokumente });
-                      await onSave({ ...immobilie, ...updated });
-                      setHasChanges(false);
+                      if (await onSave({ ...immobilie, ...updated }) !== null) setHasChanges(false);
                     }}
                   />
                 </div>

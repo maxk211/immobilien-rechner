@@ -7,6 +7,13 @@ export const basisKaltmiete = (p) => {
   return erste && erste.vorher != null && erste.vorher !== '' ? zahl(erste.vorher) : zahl(p?.kaltmiete);
 };
 
+// Abweichender Dauerauftrag-Betrag oder null. Steht dort einfach die Kaltmiete (so wurde das Feld
+// früher vorbelegt), folgt der erwartete Betrag der Miete — sonst bliebe er bei Mietänderungen stehen.
+export const eigenerDauerauftrag = (p) => {
+  const b = zahl(p?.dauerauftragBetrag);
+  return b > 0 && b !== zahl(p?.kaltmiete) ? b : null;
+};
+
 // Gibt die aktuell gültige Kaltmiete zurück, berücksichtigt mietAnpassungen
 // Nimmt das aktuellste Datum <= heute aus mietAnpassungen[].kaltmiete
 export const getAktuelleMiete = (immobilieOrParams) => {

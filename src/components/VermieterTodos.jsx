@@ -4,7 +4,7 @@ import {
   Key, TrendingUp, CalendarDays, AlertTriangle, Building2, ScrollText,
 } from 'lucide-react';
 import { formatCurrency } from '../utils/format.js';
-import { getAktuelleMiete, getAktuelleUntermiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
+import { eigenerDauerauftrag, getAktuelleMiete, getAktuelleUntermiete, berechneMietStatusFuerMonat } from '../utils/miete.js';
 import { offeneRueckzahlungen, rateEingegangen } from '../utils/nachforderung.js';
 import { finanzierungsStatus, formatMonatJahr } from '../utils/finanzierung.js';
 import { darlehensVerlauf, anfangsFremdkapital, weitereDarlehen, darlehenAlsObjekt } from '../utils/darlehen.js';
@@ -208,9 +208,7 @@ export function generiereAufgaben(portfolio, mieterListe, nkAbrechnungen) {
     if (!zeitraumNachEigentum(immo, new Date(aktuellesJahr, aktuellerMonat - 1, faelligkeitstag))) return;
 
     const nkVomMieter = immo.vermietungsmodell === 'kaltmiete_nk' ? (immo.nebenkostenVomMieter || 0) : 0;
-    const erwarteterBetrag = immo.dauerauftrag
-      ? (immo.dauerauftragBetrag || getAktuelleMiete(immo) || 0)
-      : getAktuelleMiete(immo) + nkVomMieter;
+    const erwarteterBetrag = (immo.dauerauftrag ? eigenerDauerauftrag(immo) : null) ?? getAktuelleMiete(immo) + nkVomMieter;
     const { status } = berechneMietStatusFuerMonat(immo.mietEingaenge, aktuellesJahr, aktuellerMonat, erwarteterBetrag, immo.dauerauftrag);
 
     if (status === 'offen' || status === 'teilweise' || status === 'nicht_bezahlt') {

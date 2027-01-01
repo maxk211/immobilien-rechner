@@ -1,3 +1,4 @@
+import { afaBasisKauf, afaZeitanteil } from '../utils/afa.js';
 import { MARKE, MARKE_DUNKEL, MARKE_HELL } from '../utils/pdfFarben.js';
 import { useState, useMemo } from 'react';
 import { nachforderungSteuerJahr } from '../utils/nachforderung.js';
@@ -41,6 +42,8 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
   // Steuerlich relevante Einträge: eigene Investitionen + Sonderumlagen der WEG
   // (Erhaltung/Rücklage im Jahr der Verwendung, Modernisierung über die AfA), 15-%-Regel angewandt.
   const investitionen = steuerEintraege(params);
+  const afaKauf = afaBasisKauf(params, gebaeudeAnteilProzent,
+    investitionen.filter(inv => inv.kategorie === 'anschaffung').reduce((s, inv) => s + (Number(inv.betrag) || 0), 0));
   // Neue Anlage-V-Felder
   const grundsteuerMonat = params.grundsteuerMonat || 0;
   const versicherungMonat = params.versicherungMonat || 0;
@@ -72,7 +75,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
         }
         afa = Math.min(linearAfaProJahr, restbuchwert);
       } else {
-        afa = restbuchwert * 0.05;
+        afa = restbuchwert * 0.05 * afaZeitanteil(params.kaufdatum, j);
       }
       if (j === targetJahr) return { afa, restbuchwert: Math.max(0, restbuchwert - afa) };
       restbuchwert = Math.max(0, restbuchwert - afa);
@@ -164,7 +167,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
     const restschuld = zinsResult?.restschuldEnde ?? 0;
 
     // AfA Basis-Berechnung
-    const gebaeudeAnteil = params.kaufpreis * (gebaeudeAnteilProzent / 100);
+    const gebaeudeAnteil = afaKauf.basis;
 
     // AfA-relevante Investitionen (immer linear, unabhängig vom Modus)
     const afaInvestitionenBisJahr = investitionen.filter(inv => {
@@ -185,7 +188,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
     } else {
       afaBemessungsgrundlage = gebaeudeAnteil + zusaetzlicheAfABasis;
       gueltigerAfaSatz = getAfaSatzFuerJahr(jahr);
-      jahresAfa = afaBemessungsgrundlage * (gueltigerAfaSatz / 100);
+      jahresAfa = afaBemessungsgrundlage * (gueltigerAfaSatz / 100) * afaZeitanteil(params.kaufdatum, jahr);
       restbuchwert = null;
     }
 
@@ -310,7 +313,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       ['B. WERBUNGSKOSTEN (§ 9 EStG)', '', ...verfuegbareJahre.map(() => '')],
       ['Schuldzinsen', 'Z. 9', ...alleJahreDaten.map(d => d.zinsen)],
       ['AfA Gebäude', 'Z. 13', ...alleJahreDaten.map(d => d.afa)],
-      [`AfA-Satz: ${afaSatz}% | Bemessungsgrundlage: ${formatCurrency(params.kaufpreis * (gebaeudeAnteilProzent / 100))}`, 'Info', ...verfuegbareJahre.map(() => '')],
+      [`AfA-Satz: ${afaSatz}% | Bemessungsgrundlage: ${formatCurrency(afaKauf.basis)}`, 'Info', ...verfuegbareJahre.map(() => '')],
       ['Erhaltungsaufwand', 'Z. 33', ...alleJahreDaten.map(d => d.investitionenSofort)],
       ['Grundsteuer', 'Z. 34', ...alleJahreDaten.map(d => d.grundsteuer)],
       ['Versicherungen', 'Z. 35', ...alleJahreDaten.map(d => d.versicherung)],
@@ -865,7 +868,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
 
         {/* Gebäudeanteil */}
         <div className="mb-4 pb-4 border-b border-gray-100">
-          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Gebäudeanteil (AfA-Bemessungsgrundlage)</label>
+          <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Gebäudeanteil am Kaufpreis</label>
           <div className="flex items-center gap-3 flex-wrap">
             <div className="flex items-center gap-1">
               <ZahlInput type="number" min="0" max="100" step="0.5" value={gebaeudeAnteilProzent}
@@ -888,6 +891,11 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
             <span className="text-xs text-gray-400">(Prozent oder €-Betrag, beides synchronisiert sich)</span>
             {isGbR && <span className="text-xs text-violet-600">Ihr Anteil: {formatCurrency(a(Math.round(params.kaufpreis * (gebaeudeAnteilProzent / 100))))}</span>}
           </div>
+          <p className="text-xs text-gray-500 mt-2">
+            {afaKauf.nebenkosten > 0
+              ? <>Dazu kommen {formatCurrency(a(afaKauf.nebenkosten))} anteilige Kaufnebenkosten. Abgeschrieben werden {formatCurrency(a(afaKauf.basis))}. Notar- und Grundbuchkosten nur für die Grundschuld gehören nicht dazu.</>
+              : <>Abgeschrieben werden {formatCurrency(a(afaKauf.basis))}.</>}
+          </p>
         </div>
 
         {/* AfA-Modus Toggle */}
@@ -897,7 +905,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
             <button onClick={() => updateSteuerParams({ afaModus: 'linear' })}
               className={`py-2.5 px-3 rounded-xl border-2 text-xs font-semibold text-left transition-all ${!istDegressiv ? 'border-indigo-500 bg-indigo-50 text-indigo-800' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
               <div className="font-bold mb-0.5 flex items-center gap-1"><TrendingDown size={12}/> Linear</div>
-              <div className="opacity-70 font-normal">Gleichbleibender % vom Kaufpreis</div>
+              <div className="opacity-70 font-normal">Jedes Jahr der gleiche Betrag</div>
             </button>
             <button onClick={() => updateSteuerParams({ afaModus: 'degressiv' })}
               className={`py-2.5 px-3 rounded-xl border-2 text-xs font-semibold text-left transition-all ${istDegressiv ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}>
@@ -915,7 +923,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
                 <div className="font-bold mb-1">5% degressiv vom Restbuchwert (§ 7 Abs. 5a EStG)</div>
                 <div className="space-y-0.5 text-emerald-700">
-                  <div>Gebäudewert: <strong>{formatCurrency(params.kaufpreis * (gebaeudeAnteilProzent / 100))}</strong></div>
+                  <div>Basis inkl. Kaufnebenkosten: <strong>{formatCurrency(a(afaKauf.basis))}</strong></div>
                   <div>AfA {selectedJahr}: <strong>{formatCurrency(a(selectedDaten?.afa ?? 0))}</strong></div>
                   {selectedDaten?.restbuchwert != null && (
                     <div>Restbuchwert Ende {selectedJahr}: <strong>{formatCurrency(a(selectedDaten.restbuchwert))}</strong></div>
@@ -946,7 +954,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
                   <div className="text-xs text-gray-500 font-semibold mb-1.5">AfA-Verlauf (erste 10 Jahre)</div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs">
                     {Array.from({ length: 10 }, (_, i) => kaufjahr + i).map(j => {
-                      const deg = degressiveAfaFuerJahr(params.kaufpreis * (gebaeudeAnteilProzent / 100), j);
+                      const deg = degressiveAfaFuerJahr(afaKauf.basis, j);
                       const istWechsel = afaDegressivWechseljahr && j === afaDegressivWechseljahr;
                       return (
                         <span key={j} className={`${j === selectedJahr ? 'font-bold text-emerald-800' : 'text-gray-500'}`}>

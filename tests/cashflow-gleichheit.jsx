@@ -28,6 +28,9 @@ const faelle = {
     finanzierungsphasen:[{ id:1, sollzinssatz:1.8, anfangstilgung:2.5, zinsbindung:10, kreditStartDatum:'2019-02-01', darlehensTyp:'annuitaet' }],
     wohnungen:[{ id:'w1', name:'EG', kaltmiete:900, mieterName:'A', kosten:{ hausverwaltung:30, instandhaltung:40, grundsteuer:20 } },{ id:'w2', name:'OG', kaltmiete:1000, mieterName:'B', kosten:{ hausverwaltung:30, versicherung:15 } }] },
 };
+// Mehrfamilienhaus: Kredit ohne Phase, Zusatzposten, zweites Darlehen
+faelle.mfhOhnePhase = { ...faelle.mfh, finanzierungsphasen: [], finanzierungsbetrag: 480000, zinssatz: 3, tilgung: 2 };
+faelle.mfhZusatz = { ...faelle.mfh, stellplatz: { vorhanden: true, istVermietet: true, monatlicheMiete: 50, anzahl: 2 }, bausparvertraege: [{ id: 1, monatlicheSparrate: 350, zuteilungsreifAb: '2031-03-01' }], weitereDarlehen: faelle.zweiDarlehen.weitereDarlehen };
 let fehler = 0; const zeilen = [];
 let summeKarten = 0;
 for (const [name, x] of Object.entries(faelle)) {
@@ -42,12 +45,13 @@ for (const [name, x] of Object.entries(faelle)) {
   const zahlen = txt(renderToString(<ImmobilienDetail immobilie={immo} initialTab="cashflow" onClose={()=>{}} onSave={()=>{}} portfolio={[immo]} mieterListe={[]} aufgaben={[]} />));
   const zN = nach(zahlen, /Cashflow nach Tilgung ([+−\-]?[\d.]+(?:,\d+)? ?€)/);
   const zV = nach(zahlen, /Cashflow vor Tilgung ([+−\-]?[\d.]+(?:,\d+)? ?€)/);
+  const zG = nach(zahlen, /Cashflow gesamt ([+−\-]?[\d.]+(?:,\d+)? ?€)/);
   const r = Math.round(fn.nach), rv = Math.round(fn.vor);
-  const ok = [kN, cN].every(v => v === r) && [kV, cV].every(v => v === rv) && (immo.immobilienTyp === 'mehrfamilienhaus' || (zN === r && zV === rv));
+  const ok = [kN, cN].every(v => v === r) && [kV, cV].every(v => v === rv) && (immo.immobilienTyp === 'mehrfamilienhaus' ? zG === r : (zN === r && zV === rv));
   if (!ok) fehler++;
   summeKarten += fn.nach;
   if (name.startsWith('geschenktMit') && !karte.includes('Beleihbar frei')) { fehler++; zeilen.push('✗ '+name+': Karte ohne Restschuld/Beleihbar frei'); }
-  zeilen.push(`${ok ? '✓' : '✗'} ${name.padEnd(20)} Funktion nach ${r} vor ${rv} | Karte ${kN}/${kV} | Cockpit ${cN}/${cV} | Zahlen ${zN}/${zV} | Rate ${Math.round(fn.rate)} Bauspar ${fn.bauspar}`);
+  zeilen.push(`${ok ? '✓' : '✗'} ${name.padEnd(20)} Funktion nach ${r} vor ${rv} | Karte ${kN}/${kV} | Cockpit ${cN}/${cV} | Zahlen ${zN ?? zG}/${zV} | Rate ${Math.round(fn.rate)} Bauspar ${fn.bauspar}`);
 }
 console.log(zeilen.join('\n'));
 const portfolio = Object.entries(faelle).map(([n, x]) => ({ id:n, name:n, ...x }));
