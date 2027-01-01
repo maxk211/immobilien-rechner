@@ -20,7 +20,9 @@ export default function FloatingCTA({ text = 'Diese Zahlen dauerhaft tracken?' }
   useEffect(() => {
     if (dismissed) return;
     const onScroll = () => {
-      if (window.scrollY > 500) setVisible(true);
+      // Fußzeile freihalten: „Kündigen“ und „Widerrufen“ müssen dort immer erreichbar sein
+      const fuss = document.querySelector('footer')?.getBoundingClientRect().top ?? Infinity;
+      setVisible(window.scrollY > 500 && fuss > window.innerHeight);
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
@@ -37,11 +39,11 @@ export default function FloatingCTA({ text = 'Diese Zahlen dauerhaft tracken?' }
 
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 px-3 pb-3 sm:px-4 sm:pb-4 pointer-events-none">
-      <div className="max-w-2xl mx-auto bg-slate-900/95 backdrop-blur border border-white/10 rounded-2xl shadow-xl px-4 py-3 sm:px-5 sm:py-3.5 flex items-center gap-3 pointer-events-auto">
+      <div className="max-w-2xl mx-auto bg-ink/95 backdrop-blur border border-white/10 rounded-2xl shadow-xl px-4 py-3 sm:px-5 sm:py-3.5 flex items-center gap-3 pointer-events-auto">
         <span className="text-white text-xs sm:text-sm font-medium flex-1">{text}</span>
         <a
           href="/app"
-          className="flex-shrink-0 px-3.5 py-2 bg-indigo-500 hover:bg-indigo-400 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors whitespace-nowrap"
+          className="flex-shrink-0 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold rounded-xl transition-colors whitespace-nowrap"
         >
           Kostenlos testen →
         </a>

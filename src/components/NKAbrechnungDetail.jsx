@@ -1,3 +1,4 @@
+import { MARKE, MARKE_DUNKEL, MARKE_HELL } from '../utils/pdfFarben.js';
 import { useState } from 'react';
 import { FileText, X, Pencil, Trash2, Download, TrendingDown, TrendingUp, Mail, CheckCircle2 } from 'lucide-react';
 import { getJsPDF } from '../utils/lazyLibs.js';
@@ -27,7 +28,7 @@ const NKAbrechnungDetail = ({ abrechnung, onEdit, onDelete, onClose }) => {
 
     // Header
     pdf.setFontSize(18);
-    pdf.setTextColor(0, 100, 80);
+    pdf.setTextColor(...MARKE);
     pdf.text('Nebenkostenabrechnung', 105, 20, { align: 'center' });
     pdf.setFontSize(14);
     pdf.setTextColor(50, 50, 50);
@@ -60,7 +61,7 @@ const NKAbrechnungDetail = ({ abrechnung, onEdit, onDelete, onClose }) => {
         ['Abrechnungszeitraum', `01.01.${abrechnung.abrechnungsjahr} – 31.12.${abrechnung.abrechnungsjahr}`],
       ],
       styles: { fontSize: 9 },
-      headStyles: { fillColor: [0, 128, 100] },
+      headStyles: { fillColor: MARKE },
       columnStyles: { 1: { halign: 'right' } },
       margin: { left: 14, right: 14 }
     });
@@ -88,8 +89,8 @@ const NKAbrechnungDetail = ({ abrechnung, onEdit, onDelete, onClose }) => {
       body: posRows,
       foot: [['Gesamt Ihr Anteil', '', '', `${gesamtMieteranteil.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`]],
       styles: { fontSize: 9 },
-      headStyles: { fillColor: [0, 128, 100] },
-      footStyles: { fillColor: [220, 240, 235], textColor: [0, 80, 60], fontStyle: 'bold' },
+      headStyles: { fillColor: MARKE },
+      footStyles: { fillColor: MARKE_HELL, textColor: MARKE_DUNKEL, fontStyle: 'bold' },
       columnStyles: { 1: { halign: 'right' }, 3: { halign: 'right' } },
       margin: { left: 14, right: 14 }
     });

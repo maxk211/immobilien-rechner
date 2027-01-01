@@ -48,6 +48,15 @@ Mieterverwaltung) für deutsche Vermieter/Investoren.
   `create-checkout(-anon)` und landen als `ml_visitor_id`/`ml_session_id` in
   den Stripe-Metadaten. Ziele per `data-ml-goal` an CTAs.
 
+## Design
+
+Ein Erscheinungsbild für alles: Plus Jakarta Sans, Violett (`indigo-*`, Werte in
+`src/index.css`), dunkler Kopf (`kopf` bzw. `bg-ink`), Logo „r“.
+- Öffentliche Seiten: `SiteNav`, `SiteFooter`, `Logo` aus `src/components/SiteChrome.jsx`,
+  keine eigenen Kopien.
+- PDFs: Farben aus `src/utils/pdfFarben.js`. Rot/Grün nur für Ergebnisse.
+- `blue`, `violet`, `purple` zeigen auf dasselbe Violett; echtes Blau ist `sky`.
+
 ## Rechtliches
 
 - **Datenschutz** steht nur auf `/privacy` (`src/trust/TrustPages.jsx`), dazu die
@@ -58,7 +67,7 @@ Mieterverwaltung) für deutsche Vermieter/Investoren.
 - **Kündigen/Widerrufen** (§ 312k, § 356a BGB): `/kuendigen`, `/widerruf` ohne Login,
   Function `vertrag-erklaerung`, Tabelle `vertragserklaerungen`. Beschriftungen der
   Schaltflächen sind gesetzlich vorgegeben, nicht umformulieren. Jede Seite braucht
-  `ImpressumDatenschutzLinks` im Footer.
+  `SiteFooter` (enthält `ImpressumDatenschutzLinks`).
 
 ## SEO-Infrastruktur
 

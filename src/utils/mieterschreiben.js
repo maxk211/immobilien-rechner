@@ -1,3 +1,4 @@
+import { MARKE, MARKE_DUNKEL, MARKE_HELL } from './pdfFarben.js';
 import { getJsPDF } from './lazyLibs.js';
 
 // Abschnitt 3.8 / 6d: Mieterschreiben zu einer NK-Abrechnung (Shape A —
@@ -64,8 +65,8 @@ export async function erstelleMieterschreiben(abrechnung, immobilie) {
     body: posRows,
     foot: [['Summe', '', '', `${gesamtkosten.toLocaleString('de-DE', { minimumFractionDigits: 2 })} €`]],
     styles: { fontSize: 9 },
-    headStyles: { fillColor: [79, 70, 229] },
-    footStyles: { fillColor: [224, 231, 255], textColor: [55, 48, 163], fontStyle: 'bold' },
+    headStyles: { fillColor: MARKE },
+    footStyles: { fillColor: MARKE_HELL, textColor: MARKE_DUNKEL, fontStyle: 'bold' },
     columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
     margin: { left: 14, right: 14 },
   });

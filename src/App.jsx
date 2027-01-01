@@ -1,3 +1,4 @@
+import { MARKE, MARKE_HELL, MARKE_ZEILE } from './utils/pdfFarben.js';
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import ZahlFeld from './components/ZahlFeld';
 import { Home, AlertTriangle, ClipboardList, Upload, BarChart3, Download, Calculator, Archive, Heart, PartyPopper, X, MoreVertical, Landmark, Handshake } from 'lucide-react';
@@ -418,9 +419,6 @@ function App() {
     const H = 297;
     const heute = new Date();
     const datumStr = heute.toLocaleDateString('de-DE');
-    const ORANGE = [180, 100, 20];
-    const ORANGE_LIGHT = [254, 248, 240];
-    const BLUE_LIGHT = [219, 234, 254];
     let y = 14;
 
     // ── Titel ────────────────────────────────────────────────────────────────
@@ -436,21 +434,21 @@ function App() {
       startY: y,
       body: [
         [
-          { content: 'Name', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Name', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.name },
-          { content: 'Familienstand', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Familienstand', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.familienstand },
-          { content: 'Wohnsituation', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Wohnsituation', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.wohnsituation },
         ],
         [
-          { content: 'Anschrift', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Anschrift', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.anschrift, colSpan: 2 },
-          { content: 'Tätigkeit', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Tätigkeit', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.taetigkeit, colSpan: 2 },
         ],
         [
-          { content: 'Monatl. Gehalt (netto)', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
+          { content: 'Monatl. Gehalt (netto)', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
           { content: daten.monatlGehalt ? `${Number(daten.monatlGehalt).toLocaleString('de-DE')} €` : '–', colSpan: 5 },
         ],
       ],
@@ -469,7 +467,7 @@ function App() {
 
     // ── Immobilien-Portfolio ──────────────────────────────────────────────────
     const kaufimmos = portfolio.filter(i => i.immobilienTyp !== 'mietimmobilie');
-    pdf.setFontSize(10.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...ORANGE);
+    pdf.setFontSize(10.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...MARKE);
     pdf.text(`Immobilien-Portfolio (${kaufimmos.length} Objekte)`, 14, y);
     y += 4;
 
@@ -519,16 +517,16 @@ function App() {
     const gesamtRate = kaufimmos.reduce((s, i) => s + (cashflowMonat(i).rate || 0), 0);
 
     immoRows.push([
-      { content: 'Summe', colSpan: 6, styles: { fontStyle: 'bold', fillColor: ORANGE_LIGHT } },
-      { content: `${Math.round(gesamtKaufpreis).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: ORANGE_LIGHT, halign: 'right' } },
-      { content: `${Math.round(gesamtVerkehrswert).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: ORANGE_LIGHT, halign: 'right' } },
-      { content: `${Math.round(gesamtMiete)} €`, styles: { fontStyle: 'bold', fillColor: ORANGE_LIGHT, halign: 'right' } },
-      { content: '', styles: { fillColor: ORANGE_LIGHT } },
-      { content: '', styles: { fillColor: ORANGE_LIGHT } },
-      { content: `${gesamtRate.toFixed(0)} €`, styles: { fontStyle: 'bold', fillColor: ORANGE_LIGHT, halign: 'right' } },
-      { content: '', styles: { fillColor: ORANGE_LIGHT } },
-      { content: '', styles: { fillColor: ORANGE_LIGHT } },
-      { content: '', styles: { fillColor: ORANGE_LIGHT } },
+      { content: 'Summe', colSpan: 6, styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
+      { content: `${Math.round(gesamtKaufpreis).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
+      { content: `${Math.round(gesamtVerkehrswert).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
+      { content: `${Math.round(gesamtMiete)} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
+      { content: '', styles: { fillColor: MARKE_HELL } },
+      { content: '', styles: { fillColor: MARKE_HELL } },
+      { content: `${gesamtRate.toFixed(0)} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
+      { content: '', styles: { fillColor: MARKE_HELL } },
+      { content: '', styles: { fillColor: MARKE_HELL } },
+      { content: '', styles: { fillColor: MARKE_HELL } },
     ]);
 
     pdf.autoTable({
@@ -536,8 +534,8 @@ function App() {
       head: [['#', 'Adresse', 'Art', 'WE', 'Wfl.\nm²', 'Kauf-\ndatum', 'Kaufpreis €', 'Verkehrs-\nwert €', 'Kaltm.\n€/Mon.', 'Bank', 'Nominal-\nbetrag €', 'Rate\n€/Mon.', 'Tilg.\np.a.', 'Zins\np.a.', 'Zinsb.\nbis']],
       body: immoRows,
       styles: { fontSize: 6.2, cellPadding: 1.5, overflow: 'linebreak' },
-      headStyles: { fillColor: ORANGE, textColor: 255, fontStyle: 'bold', fontSize: 6.2, valign: 'bottom' },
-      alternateRowStyles: { fillColor: [253, 250, 245] },
+      headStyles: { fillColor: MARKE, textColor: 255, fontStyle: 'bold', fontSize: 6.2, valign: 'bottom' },
+      alternateRowStyles: { fillColor: MARKE_ZEILE },
       columnStyles: {
         0: { cellWidth: 5, halign: 'center' },
         1: { cellWidth: 28 },
@@ -570,7 +568,7 @@ function App() {
     const wertzuwachs = gesamtVerkehrswert - gesamtKaufpreis;
     const bruttoVermoegen = gesamtVerkehrswert + summeSonstige;
 
-    pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...ORANGE);
+    pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...MARKE);
     pdf.text('Sonstige Vermögenswerte', 14, y);
     pdf.text('Vermögens-Kennzahlen', W / 2 + 4, y);
     y += 3;
@@ -584,12 +582,12 @@ function App() {
         ['Depot (Aktien & ETFs)', daten.depotBeschreibung || '—', depot > 0 ? `${Math.round(depot).toLocaleString('de-DE')} €` : '—'],
         ['Beteiligung', daten.beteiligungBeschreibung || '—', beteiligung > 0 ? `${Math.round(beteiligung).toLocaleString('de-DE')} €` : '—'],
         [
-          { content: 'Summe sonstige Vermögenswerte', colSpan: 2, styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
-          { content: `${Math.round(summeSonstige).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT, halign: 'right' } },
+          { content: 'Summe sonstige Vermögenswerte', colSpan: 2, styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
+          { content: `${Math.round(summeSonstige).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
         ],
       ],
       styles: { fontSize: 7.5, cellPadding: 2 },
-      headStyles: { fillColor: ORANGE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+      headStyles: { fillColor: MARKE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
       columnStyles: { 0: { cellWidth: 32 }, 1: { cellWidth: 36 }, 2: { cellWidth: 16, halign: 'right' } },
       margin: { left: 14, right: W / 2 + 3 },
     });
@@ -613,12 +611,12 @@ function App() {
         ],
         ['+ Sonstige Vermögenswerte (Bargeld, Depot, Beteiligung)', `+${Math.round(summeSonstige).toLocaleString('de-DE')} €`],
         [
-          { content: 'Brutto-Vermögensbestand gesamt', styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT } },
-          { content: `${Math.round(bruttoVermoegen).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: BLUE_LIGHT, halign: 'right' } },
+          { content: 'Brutto-Vermögensbestand gesamt', styles: { fontStyle: 'bold', fillColor: MARKE_HELL } },
+          { content: `${Math.round(bruttoVermoegen).toLocaleString('de-DE')} €`, styles: { fontStyle: 'bold', fillColor: MARKE_HELL, halign: 'right' } },
         ],
       ],
       styles: { fontSize: 7.5, cellPadding: 2 },
-      headStyles: { fillColor: ORANGE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+      headStyles: { fillColor: MARKE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
       columnStyles: { 0: { cellWidth: 65 }, 1: { cellWidth: 20, halign: 'right' } },
       margin: { left: W / 2 + 4, right: 14 },
     });
@@ -626,7 +624,7 @@ function App() {
     y = Math.max(linksEndeY, rechtsEndeY) + 6;
 
     // ── Sonstige Verbindlichkeiten ─────────────────────────────────────────────
-    pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...ORANGE);
+    pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...MARKE);
     pdf.text('Sonstige Verbindlichkeiten', 14, y);
     y += 3;
     pdf.autoTable({
@@ -653,7 +651,7 @@ function App() {
     }).filter(Boolean);
     if (szenarioZeilen.length) {
       if (y > H - 50) { pdf.addPage(); y = 20; }
-      pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...ORANGE);
+      pdf.setFontSize(9.5); pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...MARKE);
       pdf.text('Zinsänderungsrisiko — Anschlussrate nach Ende der Zinsbindung', 14, y);
       y += 3;
       pdf.autoTable({
@@ -661,7 +659,7 @@ function App() {
         head: [['Objekt', 'Zinsbindung bis', 'Restschuld dann', 'Rate heute', 'bei 3 %', 'bei 4 %', 'bei 6 %']],
         body: szenarioZeilen,
         styles: { fontSize: 7.5, cellPadding: 2 },
-        headStyles: { fillColor: ORANGE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+        headStyles: { fillColor: MARKE, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
         columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
         margin: { left: 14, right: 14 },
       });
@@ -822,7 +820,7 @@ function App() {
       <Toaster position="top-right" toastOptions={{
         duration: 4000,
         style: { borderRadius: '12px', fontSize: '14px', fontWeight: '500' },
-        success: { iconTheme: { primary: '#4f46e5', secondary: '#fff' } },
+        success: { iconTheme: { primary: '#5a41e0', secondary: '#fff' } },
         error: { duration: 5000 }
       }} />
       {/* Custom Confirm Dialog */}

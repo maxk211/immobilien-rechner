@@ -14,7 +14,7 @@ function CopyLine({ text, buttonLabel }) {
   };
   return (
     <div className="flex items-start justify-between gap-3">
-      <p className="text-sm text-slate-700 leading-relaxed flex-1">{text}</p>
+      <p className="text-sm text-slate-700 leading-relaxed flex-1 min-w-0 break-words">{text}</p>
       <button
         onClick={kopiere}
         className="shrink-0 text-xs font-semibold text-indigo-600 hover:underline whitespace-nowrap mt-0.5"

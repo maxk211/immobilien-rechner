@@ -1,4 +1,4 @@
-import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz.jsx';
+import { SiteFooter, SiteNav } from '../components/SiteChrome';
 
 // ─── Trust-Anchor-Seiten (Fix 6: "Is Agentic"-Audit) ────────────────────────
 // Reale, statisch ausgelieferte /about-, /contact- und /privacy-Seiten mit
@@ -14,48 +14,22 @@ const ADRESSE = 'An der Hülling 6, 93047 Regensburg';
 const GESELLSCHAFTER = 'David Schmidbauer und Maximilian Kammel';
 const EMAIL = 'hallo@renditly.de';
 
-const Nav = () => (
-  <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-100">
-    <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
-      <a href="/" className="flex items-center gap-1.5 text-slate-900 hover:text-indigo-600 transition-colors">
-        <span className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-        </span>
-        <span className="font-black text-base" style={{ letterSpacing: '-0.02em' }}>renditly</span>
-      </a>
-      <div className="flex items-center gap-2">
-        <a href="/app" className="text-xs sm:text-sm font-medium text-slate-600 px-3 py-2 rounded-xl hover:bg-gray-100 transition-all">Login</a>
-        <a href="/app" data-ml-goal="signup_click" data-ml-goal-position="nav" className="text-xs sm:text-sm font-semibold bg-indigo-600 text-white px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all">Kostenlos testen</a>
-      </div>
-    </div>
-  </nav>
-);
-
-const Footer = () => (
-  <footer className="border-t border-gray-100 py-8">
-    <div className="max-w-3xl mx-auto px-4 flex flex-wrap items-center justify-between gap-4 text-sm text-slate-500">
-      <a href="/" className="hover:text-indigo-600">Zur Startseite</a>
-      <ImpressumDatenschutzLinks />
-    </div>
-  </footer>
-);
-
 export const Shell = ({ eyebrow, title, intro, children }) => (
   <div className="min-h-screen bg-slate-50 font-sans">
-    <Nav />
-    <header className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white py-12 sm:py-16">
+    <SiteNav />
+    <header className="kopf text-white py-12 sm:py-16">
       <div className="max-w-3xl mx-auto px-4 text-center">
         <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-3 py-1 text-xs text-indigo-200 mb-4">
           {eyebrow}
         </div>
-        <h1 className="text-3xl sm:text-4xl font-black mb-4 leading-tight">{title}</h1>
-        {intro && <p className="text-slate-300 text-base sm:text-lg max-w-xl mx-auto">{intro}</p>}
+        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-4 leading-tight">{title}</h1>
+        {intro && <p className="text-white/70 text-base sm:text-lg max-w-xl mx-auto">{intro}</p>}
       </div>
     </header>
     <main className="max-w-3xl mx-auto px-4 py-10 sm:py-14 text-slate-600 leading-relaxed [&>h2]:text-xl [&>h2]:font-bold [&>h2]:text-slate-900 [&>h2]:mt-8 [&>h2]:mb-2 [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&_a]:text-indigo-600 [&_a]:underline">
       {children}
     </main>
-    <Footer />
+    <SiteFooter />
   </div>
 );
 

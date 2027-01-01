@@ -111,7 +111,7 @@ async function sendTrialReminder(email: string, daysLeft: number): Promise<boole
       <p style="font-size: 15px; line-height: 1.6;">Hallo,</p>
       <p style="font-size: 15px; line-height: 1.6;">${einleitung}</p>
       <p style="font-size: 15px; line-height: 1.6;">Damit dein Portfolio, deine Mieter- und Steuerdaten ohne Unterbrechung erhalten bleiben, wähle jetzt einen Plan:</p>
-      <a href="https://www.renditly.de/app" style="display: inline-block; margin: 16px 0; padding: 12px 24px; background: #6366f1; color: #ffffff; text-decoration: none; font-weight: 700; border-radius: 12px; font-size: 14px;">
+      <a href="https://www.renditly.de/app" style="display: inline-block; margin: 16px 0; padding: 12px 24px; background: #5a41e0; color: #ffffff; text-decoration: none; font-weight: 700; border-radius: 12px; font-size: 14px;">
         Jetzt Plan wählen →
       </a>
       <p style="font-size: 13px; line-height: 1.6; color: #64748b;">Fragen? Antworte einfach auf diese E-Mail — wir helfen gern persönlich weiter.</p>

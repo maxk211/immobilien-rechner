@@ -126,7 +126,7 @@ const DokumenteTab = ({ immobilie, dokumente, onDokumentUpdate }) => {
       {/* Upload-Bereich */}
       <div
         className="bg-white border-2 border-dashed rounded-xl p-5 space-y-3 transition-colors"
-        style={{ borderColor: dragOver ? '#6366f1' : '#cbd5e1', background: dragOver ? '#eef2ff' : undefined }}
+        style={{ borderColor: dragOver ? '#5a41e0' : '#cbd5e1', background: dragOver ? '#f3f1fe' : undefined }}
         onDragOver={e => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={e => { e.preventDefault(); setDragOver(false); handleFiles(e.dataTransfer.files); }}>
@@ -511,7 +511,7 @@ const KaufimmobilieDetail = ({ immobilie, onClose, onEdit, onSave, mieterListe =
 
 
   const kaufjahr = params.kaufdatum ? new Date(params.kaufdatum).getFullYear() : new Date().getFullYear();
-  const COLORS = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+  const COLORS = ['#5a41e0', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9'];
 
   const isGbR = params.eigentumsform === 'gbr';
   const anteilFaktor = isGbR ? (params.userAnteil ?? 100) / 100 : 1;

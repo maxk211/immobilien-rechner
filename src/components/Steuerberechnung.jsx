@@ -1,3 +1,4 @@
+import { MARKE, MARKE_DUNKEL, MARKE_HELL } from '../utils/pdfFarben.js';
 import { useState, useMemo } from 'react';
 import { nachforderungSteuerJahr } from '../utils/nachforderung.js';
 import { ClipboardList, Landmark, Hammer, Building2, BarChart3, Wrench, RefreshCw, Package, AlertTriangle, ShieldCheck, Lightbulb, TrendingDown, TrendingUp, Car, Download, X } from 'lucide-react';
@@ -425,8 +426,8 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       ],
       foot: [['Summe Einnahmen', '', formatCurrency(a(d.gesamtEinnahmen))]],
       styles: { fontSize: 9 },
-      headStyles: { fillColor: [21, 128, 61] },
-      footStyles: { fillColor: [220, 252, 231], textColor: [22, 101, 52], fontStyle: 'bold' },
+      headStyles: { fillColor: MARKE },
+      footStyles: { fillColor: MARKE_HELL, textColor: MARKE_DUNKEL, fontStyle: 'bold' },
       columnStyles: { 2: { halign: 'right' } },
       margin: { left: 14, right: 14 },
     });
@@ -450,8 +451,8 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
       body: werbungskostenRows,
       foot: [['Summe Werbungskosten', 'Z. 53', formatCurrency(a(d.absetzbareKosten))]],
       styles: { fontSize: 9 },
-      headStyles: { fillColor: [185, 28, 28] },
-      footStyles: { fillColor: [254, 226, 226], textColor: [153, 27, 27], fontStyle: 'bold' },
+      headStyles: { fillColor: MARKE },
+      footStyles: { fillColor: MARKE_HELL, textColor: MARKE_DUNKEL, fontStyle: 'bold' },
       columnStyles: { 2: { halign: 'right' } },
       margin: { left: 14, right: 14 },
     });
@@ -464,7 +465,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
         [`Steuereffekt bei ${steuersatz}% Steuersatz`, 'Info', `${d.steuerEffekt > 0 ? '−' : '+'}${formatCurrency(Math.abs(a(d.steuerEffekt)))}`],
       ],
       styles: { fontSize: 9, fontStyle: 'bold' },
-      headStyles: { fillColor: [30, 41, 59] },
+      headStyles: { fillColor: MARKE },
       columnStyles: { 2: { halign: 'right' } },
       margin: { left: 14, right: 14 },
     });
@@ -478,7 +479,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
           [{ content: 'Nicht zusätzlich absetzbar: Die Raten an den Anbieter stehen schon voll in den Werbungskosten, die Rückzahlung fehlt nur bei den Einnahmen.', colSpan: 3, styles: { fontStyle: 'italic', fontSize: 7 } }],
         ],
         styles: { fontSize: 8 },
-        headStyles: { fillColor: [185, 28, 28] },
+        headStyles: { fillColor: MARKE },
         columnStyles: { 2: { halign: 'right' } },
         margin: { left: 14, right: 14 },
       });
@@ -494,7 +495,7 @@ const Steuerberechnung = ({ params, ergebnis, immobilie, onUpdateParams, anteilF
           formatCurrency(f.km * 2 * kmPauschale),
         ]),
         styles: { fontSize: 8 },
-        headStyles: { fillColor: [79, 70, 229] },
+        headStyles: { fillColor: MARKE },
         columnStyles: { 2: { halign: 'right' } },
         margin: { left: 14, right: 14 },
       });

@@ -1,4 +1,4 @@
-import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
+import { SiteFooter, SiteNav } from '../components/SiteChrome';
 import { useState } from 'react';
 import FloatingCTA from '../components/FloatingCTA';
 import ResultCTA from '../components/ResultCTA';
@@ -47,31 +47,18 @@ export default function SpekulationsfristRechner() {
   return (
     <div className="min-h-screen bg-slate-50 font-sans">
       <FloatingCTA text="Steuerfreien Verkaufszeitpunkt automatisch im Blick behalten?" />
-      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-100">
-        <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-1.5 text-slate-900 hover:text-indigo-600 transition-colors">
-            <span className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            </span>
-            <span className="font-black text-base" style={{letterSpacing:'-0.02em'}}>renditly</span>
-          </a>
-          <div className="flex items-center gap-2">
-            <a href="/app" className="text-xs sm:text-sm font-medium text-slate-600 px-3 py-2 rounded-xl hover:bg-gray-100 transition-all">Login</a>
-            <a href="/app" data-ml-goal="signup_click" data-ml-goal-position="nav" className="text-xs sm:text-sm font-semibold bg-indigo-600 text-white px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all">Kostenlos testen</a>
-          </div>
-        </div>
-      </nav>
+      <SiteNav />
 
-      <header className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white py-10 sm:py-14">
+      <header className="kopf text-white py-10 sm:py-14">
         <div className="max-w-4xl mx-auto px-4">
           <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-3 py-1 text-xs text-indigo-200 mb-4">
             <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></span>
             Kostenlos · Sofort berechnet
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black mb-3 leading-tight">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-3 leading-tight">
             Spekulationsfrist-Rechner
           </h1>
-          <p className="text-slate-300 text-base sm:text-lg max-w-xl">
+          <p className="text-white/70 text-base sm:text-lg max-w-xl">
             Ab wann ist der Verkauf deiner Immobilie steuerfrei? Berechne die 10-Jahresfrist nach § 23 EStG — inklusive Ausnahme bei Eigennutzung und Sonderfall Schenkung/Erbschaft.
           </p>
         </div>
@@ -212,7 +199,7 @@ export default function SpekulationsfristRechner() {
             </a>
           </div>
 
-          <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-6 sm:p-8 text-white text-center">
+          <div className="kopf rounded-2xl p-6 sm:p-8 text-white text-center">
             <h2 className="text-xl sm:text-2xl font-black mb-2">Portfolio verwalten — nicht nur berechnen</h2>
             <p className="text-indigo-200 text-sm sm:text-base mb-6 max-w-lg mx-auto">
               renditly trackt Kaufdatum, Wertentwicklung und den steuerfreien Verkaufszeitpunkt für jede deiner Immobilien automatisch.
@@ -230,17 +217,7 @@ export default function SpekulationsfristRechner() {
         </article>
       </main>
 
-      <footer className="border-t border-gray-100 py-6 mt-8">
-        <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-400">
-          <span className="font-black text-slate-700" style={{letterSpacing:'-0.02em'}}>renditly</span>
-          <div className="flex gap-4">
-            <a href="/" className="hover:text-slate-700 transition-colors">Startseite</a>
-            <a href="/#pricing" className="hover:text-slate-700 transition-colors">Preise</a>
-          </div>
-          <span>© {new Date().getFullYear()} renditly</span>
-        </div>
-        <div className="max-w-4xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
-      </footer>
+      <SiteFooter className="mt-12" />
     </div>
   );
 }

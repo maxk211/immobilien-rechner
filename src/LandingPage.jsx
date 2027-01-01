@@ -1,5 +1,5 @@
+import { SiteFooter, SiteNav } from './components/SiteChrome';
 import { useState } from 'react';
-import { ImpressumDatenschutzLinks } from './components/ImpressumDatenschutz';
 import {
   Check, ArrowRight, Lock, Globe, ShieldCheck, Ban, Eye, Key, BellOff, Building2,
   LayoutDashboard, Wallet, Receipt, Users, FileText, Landmark, Home, Repeat, FileCheck2,
@@ -101,15 +101,6 @@ const TOOLS = [
   { icon: FileCheck2, title: 'Hilfe-Center', href: '/hilfe' },
 ];
 
-export function Logo({ hell = false }) {
-  return (
-    <span className="flex items-center gap-2">
-      <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white text-base font-black flex items-center justify-center">r</span>
-      <span className={`font-extrabold text-lg tracking-tight ${hell ? 'text-white' : 'text-gray-900'}`}>renditly</span>
-    </span>
-  );
-}
-
 // Abschnitt "Text links, App-Ausschnitt rechts" (abwechselnd gespiegelt)
 function Vertiefung({ nr, eyebrow, titel, text, punkte, children, gespiegelt = false }) {
   return (
@@ -139,23 +130,7 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
     <div className="font-app min-h-screen bg-white text-gray-900 antialiased">
 
       {/* ── NAV ── */}
-      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-200/70">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <a href="/" aria-label="renditly Startseite"><Logo /></a>
-          <div className="hidden md:flex items-center gap-1 text-sm font-semibold text-gray-600">
-            <a href="#funktionen" className="px-3 py-2 rounded-lg hover:bg-gray-100 hover:text-gray-900">Funktionen</a>
-            <a href="#pricing" className="px-3 py-2 rounded-lg hover:bg-gray-100 hover:text-gray-900">Preise</a>
-            <a href="/mietrendite-rechner" className="px-3 py-2 rounded-lg hover:bg-gray-100 hover:text-gray-900">Rechner</a>
-            <a href="/ratgeber" className="px-3 py-2 rounded-lg hover:bg-gray-100 hover:text-gray-900">Ratgeber</a>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={onLogin} className="text-sm font-semibold text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-100">Einloggen</button>
-            <button onClick={onGetStarted} data-ml-goal="signup_click" data-ml-goal-position="nav" className="text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-xl whitespace-nowrap">
-              <span className="hidden sm:inline">Kostenlos starten</span><span className="sm:hidden">Starten</span>
-            </button>
-          </div>
-        </div>
-      </nav>
+      <SiteNav onLogin={onLogin} onStart={onGetStarted} />
 
       {/* ── HERO ── */}
       <header className="relative bg-ink text-white overflow-hidden">
@@ -408,30 +383,11 @@ const LandingPage = ({ onGetStarted, onLogin }) => {
       </section>
 
       {/* ── FOOTER ── */}
-      <footer className="bg-ink text-white/50 py-8">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col md:flex-row items-center justify-between gap-4 text-sm">
-          <Logo hell />
-          <div className="flex items-center gap-x-5 gap-y-2 flex-wrap justify-center">
-            <a href="/mietrendite-rechner" className="hover:text-white">Rechner</a>
-            <a href="/mietrendite-staedte" className="hover:text-white">Städte</a>
-            <a href="/ratgeber" className="hover:text-white">Ratgeber</a>
-            <a href="/hilfe" className="hover:text-white">Hilfe</a>
-            <a href="#pricing" className="hover:text-white">Preise</a>
-            <button onClick={onLogin} className="hover:text-white">Einloggen</button>
-            <button onClick={onGetStarted} data-ml-goal="signup_click" data-ml-goal-position="footer" className="hover:text-white">Registrieren</button>
-          </div>
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-4 text-xs">
-            <ImpressumDatenschutzLinks className="text-white/50 hover:text-white" />
-            <span className="hidden sm:inline opacity-40">·</span>
-            <span>© {new Date().getFullYear()} renditly</span>
-          </div>
-        </div>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex justify-center mt-6 pt-6 border-t border-white/10">
-          <a href="https://www.producthunt.com/products/renditly-de" target="_blank" rel="noopener noreferrer" className="text-xs text-white/50 hover:text-white hover:underline">
-            renditly auf Product Hunt bewerten
-          </a>
-        </div>
-      </footer>
+      <SiteFooter>
+        <a href="https://www.producthunt.com/products/renditly-de" target="_blank" rel="noopener noreferrer" className="hover:text-white">
+          renditly auf Product Hunt bewerten
+        </a>
+      </SiteFooter>
     </div>
   );
 };

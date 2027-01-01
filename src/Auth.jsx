@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { supabase, linkUngueltig } from './supabaseClient';
-import { Home, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { ImpressumDatenschutzLinks } from './components/ImpressumDatenschutz';
 import { partnerMetadaten } from './utils/partner';
 
@@ -90,9 +90,7 @@ export default function Auth({ resetModus = false, onResetFertig }) {
         {/* Logo & Titel */}
         <div className="text-center mb-8">
           <div className="flex justify-center mb-3">
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg" style={{background: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)'}}>
-              <Home size={28} className="text-white" />
-            </div>
+            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg bg-indigo-600 text-white text-3xl font-black" aria-hidden="true">r</div>
           </div>
           <h1 className="text-2xl font-black text-gray-900" style={{letterSpacing: '-0.02em'}}>renditly</h1>
           <p className="text-indigo-500 text-xs font-medium mt-0.5" style={{letterSpacing: '0.05em'}}>DEIN IMMOBILIEN-PORTFOLIO</p>

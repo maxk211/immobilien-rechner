@@ -1,3 +1,4 @@
+import { MARKE, MARKE_ZEILE } from '../utils/pdfFarben.js';
 import { useState, useMemo, useEffect } from 'react';
 import ZahlFeld from './ZahlFeld';
 import {
@@ -180,9 +181,9 @@ const MieterhoeungModal = ({ mieter, immobilie, onClose, onSave, vorschlag = nul
         ['Erhöhung', `+${diff.toLocaleString('de-DE', { minimumFractionDigits: 2 })} € (+${diffProzent} %)`],
       ],
       styles: { fontSize: 10, cellPadding: 3 },
-      headStyles: { fillColor: [230, 130, 30], textColor: 255, fontStyle: 'bold' },
+      headStyles: { fillColor: MARKE, textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { fontStyle: 'normal', cellWidth: 100 }, 1: { fontStyle: 'bold', halign: 'right' } },
-      alternateRowStyles: { fillColor: [252, 248, 240] },
+      alternateRowStyles: { fillColor: MARKE_ZEILE },
     });
     y = pdf.lastAutoTable.finalY + 8;
 

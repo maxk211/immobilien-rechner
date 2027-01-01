@@ -11,7 +11,7 @@
 .rc-banner-inner {
   max-width: 880px;
   margin: 0 auto;
-  background: #0f172a;
+  background: #14161c;
   color: #e2e8f0;
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
@@ -32,7 +32,7 @@
 }
 
 .rc-link {
-  color: #818cf8;
+  color: #b6a8f7;
   text-decoration: underline;
 }
 
@@ -60,11 +60,11 @@
 /* Beide Schaltflächen gleich auffällig: Ablehnen darf nicht schwerer sein als Zustimmen */
 .rc-btn {
   background: #ffffff;
-  color: #0f172a;
+  color: #14161c;
 }
 
 .rc-btn:focus-visible {
-  outline: 2px solid #818cf8;
+  outline: 2px solid #b6a8f7;
   outline-offset: 2px;
 }
 

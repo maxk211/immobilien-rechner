@@ -1,3 +1,4 @@
+import { MARKE } from '../utils/pdfFarben.js';
 import { useState, useEffect, useMemo } from 'react';
 import ZahlFeld from './ZahlFeld';
 import { X, Calculator, Bookmark, FileDown, ArrowRight, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
@@ -145,7 +146,7 @@ async function erstelleBankPdf(e, r, g, name) {
   pdf.setTextColor(0);
   const zeilen = (titel, rows, y) => {
     pdf.autoTable({ startY: y, head: [[titel, '']], body: rows, theme: 'striped', styles: { fontSize: 9 },
-      headStyles: { fillColor: [20, 22, 28] }, columnStyles: { 1: { halign: 'right' } }, margin: { left: 14, right: 14 } });
+      headStyles: { fillColor: MARKE }, columnStyles: { 1: { halign: 'right' } }, margin: { left: 14, right: 14 } });
     return pdf.lastAutoTable.finalY + 6;
   };
   let y = zeilen('Objekt und Investition', [

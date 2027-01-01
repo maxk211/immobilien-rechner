@@ -1,3 +1,4 @@
+import { Logo } from '../components/SiteChrome';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Check, ArrowRight, ArrowLeft, Gift, TrendingUp, FileText, Users, Loader2, UserPlus, LogIn, X, ShieldCheck } from 'lucide-react';
 import { supabase } from '../supabaseClient';
@@ -8,15 +9,6 @@ import { maklerSuchen, maklerPerCode, partnerMerken, partnerGemerkt, partnerMeta
 // Landingpage hinter dem QR-Code auf den Makler-Visitenkarten (renditly.de/partner).
 // Drei kurze Schritte wie ein Onboarding: Makler wählen → Vorteil sehen → Konto anlegen.
 // Fast alle Besucher kommen vom Handy (QR-Scan) — deshalb mobil zuerst gebaut.
-
-function Logo() {
-  return (
-    <span className="flex items-center gap-2">
-      <span className="w-8 h-8 rounded-lg bg-indigo-600 text-white text-base font-black flex items-center justify-center">r</span>
-      <span className="font-extrabold text-lg tracking-tight text-white">renditly</span>
-    </span>
-  );
-}
 
 function Fortschritt({ schritt }) {
   const namen = ['Makler', 'Vorteil', 'Konto'];
@@ -304,7 +296,7 @@ export default function PartnerLanding() {
         </div>
         <div className="relative max-w-lg mx-auto px-5 pt-5 pb-24">
           <div className="flex items-center justify-between">
-            <a href="/" aria-label="renditly Startseite"><Logo /></a>
+            <a href="/" aria-label="renditly Startseite"><Logo hell /></a>
             <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/15 rounded-full px-3 py-1 text-xs font-semibold text-indigo-100">
               <Gift size={13} /> {partnerVorteilKurz()}
             </span>

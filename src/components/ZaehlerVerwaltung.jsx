@@ -98,7 +98,7 @@ const ZaehlerVerwaltung = ({ params, updateParams }) => {
 
   const farbeKlassen = {
     amber: { border: 'border-amber-200', bg: 'bg-amber-50', badge: 'bg-amber-100 text-amber-700', btn: 'bg-amber-500 hover:bg-amber-600' },
-    blue:  { border: 'border-blue-200',  bg: 'bg-blue-50',  badge: 'bg-blue-100 text-indigo-700',  btn: 'bg-indigo-500 hover:bg-indigo-600'  },
+    blue:  { border: 'border-sky-200',  bg: 'bg-sky-50',  badge: 'bg-sky-100 text-sky-700',  btn: 'bg-sky-500 hover:bg-sky-600'  },
     red:   { border: 'border-red-200',   bg: 'bg-red-50',   badge: 'bg-red-100 text-red-700',    btn: 'bg-red-500 hover:bg-red-600'    },
   };
 

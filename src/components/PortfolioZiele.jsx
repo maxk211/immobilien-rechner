@@ -52,7 +52,7 @@ const ZIEL_TYPEN = [
 
 const COLOR_MAP = {
   emerald: { bar: 'bg-emerald-500', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', icon: 'bg-emerald-100 text-emerald-600' },
-  blue: { bar: 'bg-blue-500', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', icon: 'bg-blue-100 text-blue-600' },
+  blue: { bar: 'bg-sky-500', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200', icon: 'bg-sky-100 text-sky-600' },
   amber: { bar: 'bg-amber-500', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', icon: 'bg-amber-100 text-amber-600' },
   violet: { bar: 'bg-violet-500', bg: 'bg-violet-50', text: 'text-violet-700', border: 'border-violet-200', icon: 'bg-violet-100 text-violet-600' },
 };
@@ -136,7 +136,7 @@ const PortfolioZiele = ({ portfolio, inline = false }) => {
   if (inline) {
     if (!hatZiele && !editMode) {
       return (
-        <div className="h-full rounded-2xl bg-gradient-to-r from-slate-800 to-slate-900 border border-slate-700 p-4 flex items-center justify-between gap-4 shadow-sm">
+        <div className="h-full rounded-2xl bg-ink border border-slate-700 p-4 flex items-center justify-between gap-4 shadow-sm">
           <div>
             <div className="text-white font-bold text-sm mb-0.5 flex items-center gap-1"><Target size={14}/>Portfolio-Ziele</div>
             <div className="text-slate-400 text-xs">Cashflow, Immobilien, Vermögen & Rendite tracken</div>
@@ -231,7 +231,7 @@ const PortfolioZiele = ({ portfolio, inline = false }) => {
   // ── STANDALONE MODE (separates Widget) ───────────────────────────────────
   if (!hatZiele && !editMode) {
     return (
-      <div className="bg-gradient-to-r from-slate-800 to-slate-900 rounded-2xl p-5 mb-4 flex items-center justify-between gap-4 shadow">
+      <div className="bg-ink rounded-2xl p-5 mb-4 flex items-center justify-between gap-4 shadow">
         <div>
           <div className="text-white font-bold text-base mb-0.5 flex items-center gap-1"><Target size={16}/>Portfolio-Ziele</div>
           <div className="text-slate-400 text-sm">Setze dir Ziele — Cashflow, Immobilien-Anzahl, Vermögen & Rendite.</div>

@@ -57,7 +57,7 @@ for (const stadt of STAEDTE_LISTE) {
     <meta name="twitter:description" content="${description}" />
     <meta name="twitter:image" content="${BASE_URL}/og-image.png" />
 
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#14161c" />
 
     <script type="application/ld+json">
     {

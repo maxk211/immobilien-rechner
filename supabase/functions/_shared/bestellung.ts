@@ -36,7 +36,7 @@ export function bestellbestaetigung(abo: any, link: string | null) {
     html: `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;color:#1e293b;font-size:15px;line-height:1.6;">
 <p>Hallo,</p><p>danke für deine Bestellung. Hiermit bestätigen wir deinen Vertrag.</p>
 <table style="font-size:14px;line-height:1.5;margin:16px 0;">${daten.map(([k, v]) => `<tr><td style="color:#64748b;padding:3px 14px 3px 0;vertical-align:top;">${k}</td><td style="padding:3px 0;">${esc(v)}</td></tr>`).join('')}</table>
-<a href="${esc(link ?? APP_URL)}" style="display:inline-block;margin:8px 0 16px;padding:12px 24px;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:700;border-radius:12px;font-size:14px;">${link ? 'Bei renditly einloggen' : 'Zu renditly'}</a>
+<a href="${esc(link ?? APP_URL)}" style="display:inline-block;margin:8px 0 16px;padding:12px 24px;background:#5a41e0;color:#ffffff;text-decoration:none;font-weight:700;border-radius:12px;font-size:14px;">${link ? 'Bei renditly einloggen' : 'Zu renditly'}</a>
 <p style="font-size:13px;color:#475569;">${esc(zugang)}</p>
 <p style="font-size:13px;"><a href="https://www.renditly.de/kuendigen">Vertrag kündigen</a> · <a href="https://www.renditly.de/widerruf">Vertrag widerrufen</a></p>
 <p>Viele Grüße<br/>Dein renditly-Team</p>

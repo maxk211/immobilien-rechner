@@ -5,21 +5,21 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Akzentfarbe als Variablen (siehe tailwind.config.js) */
+/* Violett der Marke (siehe tailwind.config.js) — gilt für App, Startseite und alle Unterseiten */
 :root {
-  --c-indigo-50: 238 242 255; --c-indigo-100: 224 231 255; --c-indigo-200: 199 210 254;
-  --c-indigo-300: 165 180 252; --c-indigo-400: 129 140 248; --c-indigo-500: 99 102 241;
-  --c-indigo-600: 79 70 229; --c-indigo-700: 67 56 202; --c-indigo-800: 55 48 163;
-  --c-indigo-900: 49 46 129; --c-indigo-950: 30 27 75;
-}
-/* Eingeloggte App: Violett aus den UX-Mockups */
-.font-app {
   --c-indigo-50: 243 241 254; --c-indigo-100: 233 229 253; --c-indigo-200: 212 204 251;
   --c-indigo-300: 182 168 247; --c-indigo-400: 145 122 240; --c-indigo-500: 112 88 232;
   --c-indigo-600: 90 65 224; --c-indigo-700: 74 51 196; --c-indigo-800: 61 43 160;
   --c-indigo-900: 51 39 127; --c-indigo-950: 31 23 80;
 }
-.font-app input[type="range"]::-webkit-slider-thumb { background: rgb(var(--c-indigo-600)); }
+
+/* Dunkler Seitenkopf wie auf der Startseite */
+.kopf {
+  background:
+    radial-gradient(36rem 26rem at 88% -12%, rgb(var(--c-indigo-600) / 0.38), transparent 70%),
+    radial-gradient(28rem 20rem at -4% 112%, rgb(16 185 129 / 0.12), transparent 70%),
+    #14161c;
+}
 
 ::-webkit-scrollbar {
   width: 8px;
@@ -56,7 +56,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #2563eb;
+  background: rgb(var(--c-indigo-600));
   cursor: pointer;
   margin-top: -5px;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
@@ -75,5 +75,5 @@ input[type="range"]:focus {
 }
 
 input[type="range"]:focus::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.3);
+  box-shadow: 0 0 0 3px rgb(var(--c-indigo-600) / 0.3);
 }

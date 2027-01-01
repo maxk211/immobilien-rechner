@@ -1,4 +1,5 @@
 // Steuer-Export: baut Excel-Mappe und PDF aus steuerJahresDaten (dieselben Zahlen überall).
+import { MARKE } from './pdfFarben.js';
 import { steuerJahresDaten, zahlenFormatieren } from './steuerExport.js';
 import { formatCurrency } from './format.js';
 
@@ -142,7 +143,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
         ] : []),
         ['STEUERLICHES ERGEBNIS', eu(D.ergebnis), D.ergebnis < 0 ? 'Verlust' : 'Überschuss'],
       ],
-      styles: { fontSize: 9 }, headStyles: { fillColor: [41, 128, 185] }, columnStyles: { 1: { halign: 'right' } },
+      styles: { fontSize: 9 }, headStyles: { fillColor: MARKE }, columnStyles: { 1: { halign: 'right' } },
     });
     if (kauf.length) {
       pdf.addPage();
@@ -156,7 +157,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
           ...kauf.map(z => [z.name + (z.mietmodell === 'warmmiete' ? ' (Pauschalmiete)' : '') + (z.anteil !== 1 ? ` (Anteil ${(z.anteil * 100).toLocaleString('de-DE')} %)` : ''), z.zeitraum, eu(z.einnahmen), eu(-z.kosten.schuldzinsen), eu(-sonst(z)), eu(z.ergebnis)]),
           ['Summe', '', eu(KS.einnahmen), eu(-KS.kosten.schuldzinsen), eu(-(KS.summeKosten - KS.kosten.schuldzinsen)), eu(KS.ergebnis)],
         ],
-        styles: { fontSize: 8 }, headStyles: { fillColor: [41, 128, 185] },
+        styles: { fontSize: 8 }, headStyles: { fillColor: MARKE },
         columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
         didParseCell: (d) => { if (d.section === 'body' && d.row.index === kauf.length) d.cell.styles.fontStyle = 'bold'; },
       });
@@ -175,7 +176,7 @@ export function erstelleSteuerDateien(portfolio, jahr, { XLSX, jsPDF }) {
           ...arbitrage.map(z => [z.name, z.zeitraum, eu(z.einnahmen), eu(-z.summeKosten), eu(z.ergebnis)]),
           ['Summe', '', eu(AS.einnahmen), eu(-AS.summeKosten), eu(AS.ergebnis)],
         ],
-        styles: { fontSize: 8 }, headStyles: { fillColor: [142, 68, 173] },
+        styles: { fontSize: 8 }, headStyles: { fillColor: MARKE },
         columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
         didParseCell: (d) => { if (d.section === 'body' && d.row.index === arbitrage.length) d.cell.styles.fontStyle = 'bold'; },
       });

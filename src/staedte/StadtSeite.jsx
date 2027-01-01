@@ -1,4 +1,4 @@
-import { ImpressumDatenschutzLinks } from '../components/ImpressumDatenschutz';
+import { SiteFooter, SiteNav } from '../components/SiteChrome';
 import { useState } from 'react';
 import ZahlFeld from '../components/ZahlFeld';
 import { STAEDTE, STAEDTE_LISTE } from './staedteDaten';
@@ -62,20 +62,7 @@ export default function StadtSeite({ slug }) {
     <div className="min-h-screen bg-slate-50 font-sans">
       <FloatingCTA />
       {/* Nav */}
-      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur border-b border-gray-100">
-        <div className="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
-          <a href="/" className="flex items-center gap-1.5 text-slate-900 hover:text-indigo-600 transition-colors">
-            <span className="w-7 h-7 rounded-lg bg-indigo-600 flex items-center justify-center">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
-            </span>
-            <span className="font-black text-base" style={{letterSpacing:'-0.02em'}}>renditly</span>
-          </a>
-          <div className="flex items-center gap-2">
-            <a href="/app" className="text-xs sm:text-sm font-medium text-slate-600 px-3 py-2 rounded-xl hover:bg-gray-100 transition-all">Login</a>
-            <a href="/app" data-ml-goal="signup_click" data-ml-goal-position="nav" className="text-xs sm:text-sm font-semibold bg-indigo-600 text-white px-3 py-2 rounded-xl hover:bg-indigo-700 transition-all">Kostenlos testen</a>
-          </div>
-        </div>
-      </nav>
+      <SiteNav />
 
       {/* Breadcrumb */}
       <div className="max-w-4xl mx-auto px-4 pt-4">
@@ -89,16 +76,16 @@ export default function StadtSeite({ slug }) {
       </div>
 
       {/* Hero */}
-      <header className="bg-gradient-to-br from-slate-900 to-indigo-950 text-white py-10 sm:py-14 mt-4">
+      <header className="kopf text-white py-10 sm:py-14 mt-4">
         <div className="max-w-4xl mx-auto px-4">
           <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-full px-3 py-1 text-xs text-indigo-200 mb-4">
             <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></span>
             {istTier1 ? 'Marktdaten Juni 2026 · Engel & Völkers' : 'Marktdaten August 2026 · Mehrere Portale'}
           </div>
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black mb-3 leading-tight">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-3 leading-tight">
             Mietrendite {stadt.name}
           </h1>
-          <p className="text-slate-300 text-base sm:text-lg max-w-xl">
+          <p className="text-white/70 text-base sm:text-lg max-w-xl">
             Die durchschnittliche Bruttomietrendite für Anlageimmobilien in {stadt.name} liegt bei {fmt(stadt.bruttorendite)} % — berechnet aus aktuellen Kaufpreisen und Kaltmieten pro Quadratmeter, plus eigener Rechner für deine konkrete Immobilie.
           </p>
         </div>
@@ -284,7 +271,7 @@ export default function StadtSeite({ slug }) {
         )}
 
         {/* CTA */}
-        <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-2xl p-6 sm:p-8 text-white text-center">
+        <div className="kopf rounded-2xl p-6 sm:p-8 text-white text-center">
           <h2 className="text-xl sm:text-2xl font-black mb-2">Portfolio verwalten — nicht nur berechnen</h2>
           <p className="text-indigo-200 text-sm sm:text-base mb-6 max-w-lg mx-auto">
             renditly trackt Cashflow, Mieter, Steuern und Wertsteigerung für alle deine Immobilien — dauerhaft, automatisch und sicher.
@@ -302,18 +289,7 @@ export default function StadtSeite({ slug }) {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-gray-100 py-6 mt-8">
-        <div className="max-w-4xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-400">
-          <span className="font-black text-slate-700" style={{letterSpacing:'-0.02em'}}>renditly</span>
-          <div className="flex gap-4">
-            <a href="/" className="hover:text-slate-700 transition-colors">Startseite</a>
-            <a href="/mietrendite-staedte" className="hover:text-slate-700 transition-colors">Städtevergleich</a>
-            <a href="/#pricing" className="hover:text-slate-700 transition-colors">Preise</a>
-          </div>
-          <span>© {new Date().getFullYear()} renditly</span>
-        </div>
-        <div className="max-w-4xl mx-auto px-4 mt-5"><ImpressumDatenschutzLinks className="text-slate-500" /></div>
-      </footer>
+      <SiteFooter className="mt-12" />
     </div>
   );
 }
